@@ -1,0 +1,17 @@
+# 0012. Cancel sin plano de control
+
+## Estado
+
+Aceptada.
+
+## Contexto
+
+Sin daemon no hay un proceso central al que pedirle que mate un trabajo. El cancel tiene que funcionar entre procesos que solo comparten el directorio de estado.
+
+## Decisión
+
+`cancel <seq>` marca el ticket y manda `SIGTERM` al dueño verificado con la regla de identidad. El dueño sale de la cola o termina su grupo. Si el trabajo es huérfano, se termina el grupo. No hay socket ni plano de control.
+
+## Consecuencias
+
+Cancelar depende de que el dueño siga siendo el proceso anotado. Si el dueño ya murió y el grupo sigue vivo, el cancel trata el trabajo como huérfano.
