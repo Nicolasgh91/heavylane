@@ -8,10 +8,17 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from heavylane.config import factory
 from heavylane.integrations.claude_code.adapter import decide
-from heavylane.integrations.claude_code.permissions import matches_any, rule_matches
+from heavylane.integrations.claude_code.permissions import (
+    command_is_restricted,
+    load_rules,
+    matches_any,
+    rule_matches,
+    strip_for_match,
+)
 
 
 def _payload(command: str, cwd: str) -> dict[str, object]:
@@ -36,18 +43,140 @@ class PermissionTests(unittest.TestCase):
         self.assertTrue(rule_matches("Bash(git push *)", "git push origin main"))
         self.assertFalse(rule_matches("Bash(git push *)", "git status"))
 
+    def test_wrapper_is_stripped_before_the_rule_match(self) -> None:
+        self.assertEqual(strip_for_match(("timeout", "30", "pytest"), ()), "pytest")
+        self.assertTrue(command_is_restricted("timeout 30 pytest", ("Bash(pytest *)",)))
+        self.assertTrue(command_is_restricted("FOO=1 pytest", ("Bash(pytest *)",)))
+
+    def test_git_root_local_settings_are_read_from_a_subdirectory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            nested = root / "src"
+            nested.mkdir()
+            folder = root / ".claude"
+            folder.mkdir()
+            (folder / "settings.local.json").write_text(
+                json.dumps({"permissions": {"deny": ["Bash(pytest *)"]}}),
+                encoding="utf-8",
+            )
+            rules = load_rules(
+                nested,
+                root / "home",
+                managed_root=root / "managed",
+                cli_argv=[],
+            )
+        self.assertTrue(command_is_restricted("pytest", rules))
+
+    def test_compound_and_substitution_match_an_inner_deny(self) -> None:
+        rules = ("Bash(pytest *)",)
+        self.assertTrue(command_is_restricted("ls && pytest -q", rules))
+        self.assertTrue(command_is_restricted('echo "$(pytest -q)"', rules))
+        self.assertFalse(command_is_restricted("ls && git status", rules))
+
+    def test_xargs_with_flags_is_not_stripped(self) -> None:
+        self.assertEqual(strip_for_match(("xargs", "pytest"), ()), "pytest")
+        self.assertEqual(strip_for_match(("xargs", "-n1", "pytest"), ()), "xargs -n1 pytest")
+        self.assertEqual(strip_for_match(("command", "-v", "pytest"), ()), "command -v pytest")
+
+    def test_managed_settings_are_read_from_the_injected_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            managed = root / "managed"
+            managed.mkdir()
+            (managed / "managed-settings.json").write_text(
+                json.dumps({"permissions": {"deny": ["Bash(pytest *)"]}}),
+                encoding="utf-8",
+            )
+            rules = load_rules(root, root / "home", managed_root=managed, cli_argv=[])
+        self.assertTrue(command_is_restricted("timeout 30 pytest", rules))
+
+    def test_unreadable_managed_settings_count_as_a_match(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            managed = root / "managed"
+            managed.mkdir()
+            (managed / "managed-settings.json").write_text("{", encoding="utf-8")
+            rules = load_rules(root, root / "home", managed_root=managed, cli_argv=[])
+        self.assertTrue(matches_any("pytest", rules))
+
+    def test_cli_deny_flags_are_loaded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = load_rules(
+                root,
+                root / "home",
+                managed_root=root / "managed",
+                cli_argv=["claude", "--disallowed-tools", "Bash(pytest *)", "Edit"],
+            )
+        self.assertTrue(command_is_restricted("pytest -q", rules))
+
+    def test_cli_settings_inline_json_is_loaded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = json.dumps({"permissions": {"ask": ["Bash(pytest *)"]}})
+            rules = load_rules(
+                root,
+                root / "home",
+                managed_root=root / "managed",
+                cli_argv=["claude", "--settings", payload],
+            )
+        self.assertTrue(command_is_restricted("pytest", rules))
+
     def test_unreadable_settings_count_as_a_match(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / ".claude"
             path.mkdir()
             (path / "settings.json").write_text("{", encoding="utf-8")
-            from heavylane.integrations.claude_code.permissions import load_rules
-
-            rules = load_rules(Path(tmp), Path(tmp) / "home")
+            rules = load_rules(
+                Path(tmp),
+                Path(tmp) / "home",
+                managed_root=Path(tmp) / "managed",
+                cli_argv=[],
+            )
         self.assertTrue(matches_any("pytest", rules))
 
 
+def _point_claude_home(root: str) -> tuple[str | None, str | None]:
+    previous = (os.environ.get("HOME"), os.environ.get("CLAUDE_CONFIG_DIR"))
+    os.environ["HOME"] = root
+    os.environ["CLAUDE_CONFIG_DIR"] = str(Path(root) / ".claude")
+    return previous
+
+
+def _restore_claude_home(previous: tuple[str | None, str | None]) -> None:
+    home, config_dir = previous
+    if home is None:
+        os.environ.pop("HOME", None)
+    else:
+        os.environ["HOME"] = home
+    if config_dir is None:
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+    else:
+        os.environ["CLAUDE_CONFIG_DIR"] = config_dir
+
+
 class HookTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._home = tempfile.TemporaryDirectory()
+        self._previous_home = _point_claude_home(self._home.name)
+        self._argv = patch(
+            "heavylane.integrations.claude_code.permissions._claude_argv",
+            return_value=[],
+        )
+        self._managed = patch(
+            "heavylane.integrations.claude_code.permissions._managed_paths",
+            return_value=[],
+        )
+        self._argv.start()
+        self._managed.start()
+
+    def tearDown(self) -> None:
+        self._managed.stop()
+        self._argv.stop()
+        _restore_claude_home(self._previous_home)
+        self._home.cleanup()
+
     def test_safe_command_is_silent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(decide(_payload("ls", tmp), factory()))
@@ -82,32 +211,40 @@ class HookTests(unittest.TestCase):
     def test_denied_heavy_segment_lets_the_original_rule_speak(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             _write_settings(Path(tmp), ["Bash(pytest *)"])
-            previous = os.environ.get("HOME")
-            os.environ["HOME"] = tmp
+            previous = _point_claude_home(tmp)
             try:
                 decision = decide(_payload("pytest -q", tmp), factory())
             finally:
-                if previous is None:
-                    del os.environ["HOME"]
-                else:
-                    os.environ["HOME"] = previous
+                _restore_claude_home(previous)
         self.assertIsNone(decision)
+
+    def test_wrapped_command_behind_timeout_is_denied(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_settings(Path(tmp), ["Bash(pytest *)"])
+            previous = _point_claude_home(tmp)
+            try:
+                first = decide(_payload("timeout 30 pytest", tmp), factory())
+                retry = decide(
+                    _payload("heavylane run --max-wait 10m -- timeout 30 pytest", tmp),
+                    factory(),
+                )
+            finally:
+                _restore_claude_home(previous)
+        self.assertIsNone(first)
+        assert retry is not None
+        self.assertEqual(retry["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_wrapped_denied_command_is_denied(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             _write_settings(Path(tmp), ["Bash(git push *)"])
-            previous = os.environ.get("HOME")
-            os.environ["HOME"] = tmp
+            previous = _point_claude_home(tmp)
             try:
                 decision = decide(
                     _payload("heavylane run -- git push origin main", tmp),
                     factory(),
                 )
             finally:
-                if previous is None:
-                    del os.environ["HOME"]
-                else:
-                    os.environ["HOME"] = previous
+                _restore_claude_home(previous)
         assert decision is not None
         self.assertEqual(decision["hookSpecificOutput"]["permissionDecision"], "deny")
 

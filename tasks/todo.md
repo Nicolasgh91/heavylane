@@ -8,11 +8,14 @@ La fase 2 sigue sin commit, en el mismo árbol. Esta fase sale con INV-11.
 - [x] T18. `docs/security.md`, kit de contribución, README.
 - [x] `scripts/ci.sh` en verde. 90 tests. Cobertura 92%.
 
-Pendiente de tu lado, antes del alpha:
-- GIF de 30 s: ¿lo grabás vos o instalo `vhs`?
-- Correo de contacto del código de conducta.
-- Abrir los 5 good first issues en GitHub.
-- `/security-review` si lo pedís.
-- OK explícito para `v0.1.0a1`.
+Hecho con tu OK:
+- GIF en `docs/demo.gif` (vhs 2.0.1).
+- Correo de contacto en `CODE_OF_CONDUCT.md`.
+- `/review-security` encontró un hallazgo alto. El alpha no se etiqueta hasta cerrarlo.
+- El hook matchea deny y ask como Claude Code y lee las mismas fuentes en disco y en la línea de comandos.
 
-Parar acá para revisión. La fase 4 no arranca.
+Pendiente:
+- Abrir los 5 good first issues en GitHub.
+- Tag `v0.1.0a1`, cuando el arreglo de seguridad esté revisado.
+
+La fase 4 no arranca.

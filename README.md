@@ -15,6 +15,8 @@ flowchart LR
   cola --> comando[comando]
 ```
 
+![Dos agentes, uno espera](docs/demo.gif)
+
 ## Estado
 
 Ya funcionan la cola, `heavylane run`, `status`, `cancel`, la configuración TOML, las señales, el timeout, la recolección de huérfanos, el clasificador y el hook de Claude Code.
@@ -68,7 +70,7 @@ El directorio de estado es `$HEAVYLANE_STATE_DIR`, si no `$XDG_STATE_HOME/heavyl
 - Un descendiente que llama a `setsid` escapa del grupo.
 - No hay Ctrl-Z.
 - No se aísla ni se limita CPU o RAM.
-- El hook no ve políticas administradas ni `--disallowedTools`.
+- Una política que no deja archivo ni aparece en la línea de comandos no es visible para el hook.
 - Heavylane no es una barrera de seguridad.
 
 ## Qué no está todavía

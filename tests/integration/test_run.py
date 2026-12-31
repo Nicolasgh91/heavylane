@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import fcntl
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -82,28 +85,36 @@ class RunTests(unittest.TestCase):
                     "--",
                     sys.executable,
                     "-c",
-                    "import time; time.sleep(1.5)",
+                    "import time; time.sleep(8)",
                 ],
                 env=env,
                 stderr=subprocess.PIPE,
             )
             waiter = subprocess.Popen(
-                [sys.executable, "-m", "heavylane", "run", "--", "true"],
+                [
+                    sys.executable,
+                    "-m",
+                    "heavylane",
+                    "run",
+                    "--",
+                    sys.executable,
+                    "-c",
+                    "import time; time.sleep(8)",
+                ],
                 env=env,
                 stderr=subprocess.PIPE,
             )
             lock = Path(tmp) / "coordinator.lock"
             acquired = False
             try:
-                import time
-
-                deadline = time.monotonic() + 1.2
+                _wait_for_running_and_waiting(self, tmp)
+                deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
-                    if lock.exists() and waiter.poll() is None and holder.poll() is None:
+                    jobs = _jobs(tmp)
+                    states = {job["state"] for job in jobs}
+                    if "running" in states and "waiting" in states and lock.exists():
                         fd = os.open(lock, os.O_RDWR)
                         try:
-                            import fcntl
-
                             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                             acquired = True
                             fcntl.flock(fd, fcntl.LOCK_UN)
@@ -116,9 +127,31 @@ class RunTests(unittest.TestCase):
                     time.sleep(0.02)
                 self.assertTrue(acquired)
             finally:
-                holder.wait(timeout=10)
-                waiter.wait(timeout=10)
-                if holder.stderr is not None:
-                    holder.stderr.close()
-                if waiter.stderr is not None:
-                    waiter.stderr.close()
+                _stop(holder)
+                _stop(waiter)
+
+
+def _jobs(state: str) -> list[dict[str, object]]:
+    completed = _run(["status", "--json"], state)
+    payload = json.loads(completed.stdout)
+    jobs = payload["jobs"]
+    assert isinstance(jobs, list)
+    return jobs
+
+
+def _wait_for_running_and_waiting(test: unittest.TestCase, state: str) -> None:
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        states = {job["state"] for job in _jobs(state)}
+        if "running" in states and "waiting" in states:
+            return
+        time.sleep(0.05)
+    test.fail("queue did not reach one running job and one waiting job")
+
+
+def _stop(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is None:
+        process.kill()
+    process.wait(timeout=10)
+    if process.stderr is not None:
+        process.stderr.close()

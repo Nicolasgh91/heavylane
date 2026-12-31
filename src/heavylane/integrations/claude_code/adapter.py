@@ -17,7 +17,7 @@ from heavylane.classify.classifier import (
     suggest,
 )
 from heavylane.config import Config, ConfigError, load, state_dir
-from heavylane.integrations.claude_code.permissions import load_rules, matches_any
+from heavylane.integrations.claude_code.permissions import command_is_restricted, load_rules
 from heavylane.storage import history
 
 MAX_INPUT = 1024 * 1024
@@ -94,7 +94,7 @@ def _decision(
         return _deny("Heavylane niega un segmento que asigna HEAVYLANE_*.")
     if found.wrapped:
         inner = found.inner_command
-        if inner and matches_any(inner, rules):
+        if not inner or command_is_restricted(inner, rules):
             return _deny(
                 "El comando interior ya está negado o en ask. heavylane run no lo envuelve."
             )
@@ -102,7 +102,9 @@ def _decision(
     if found.verdict == SILENT:
         return None
     segment = command[found.start : found.end].strip() if found.verdict == HEAVY else command
-    if found.verdict == HEAVY and matches_any(segment, rules):
+    if found.verdict == HEAVY and (
+        command_is_restricted(segment, rules) or command_is_restricted(command, rules)
+    ):
         return None
     if found.verdict == HEAVY and found.nested:
         return _deny(

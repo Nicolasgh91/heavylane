@@ -166,14 +166,25 @@ class ReliableTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env = _env(tmp)
             holder = subprocess.Popen(
-                [sys.executable, "-m", "heavylane", "run", "--", "sleep", "3"],
+                [sys.executable, "-m", "heavylane", "run", "--", "sleep", "8"],
                 env=env,
                 stderr=subprocess.PIPE,
             )
             try:
-                time.sleep(0.3)
+                deadline = time.monotonic() + 5
+                running = False
+                while time.monotonic() < deadline:
+                    status = _run(["status", "--json"], tmp)
+                    jobs = json.loads(status.stdout)["jobs"]
+                    if any(job["state"] == "running" for job in jobs):
+                        running = True
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(running)
                 completed = _run(["run", "--max-wait", "1s", "--", "true"], tmp, timeout=8)
             finally:
+                if holder.poll() is None:
+                    holder.kill()
                 holder.wait(timeout=10)
                 if holder.stderr is not None:
                     holder.stderr.close()

@@ -166,14 +166,14 @@ El hook responde `permissionDecision: "deny"` y pide reintentar con el prefijo s
 - HEAVY: deny, con el comando y el prefijo insertado.
 - UNKNOWN: según `hook.unknown`.
 - HEAVY dentro de `bash -c` o `$(…)`: niega y explica, sin reescritura interior.
-- `argv[0]` con basename `heavylane`: ninguna decisión.
+- `argv[0]` con basename `heavylane`: ninguna decisión, salvo que el comando interior coincida con deny o ask.
 - Un segmento que asigna cualquier `HEAVYLANE_*`: deny con explicación.
 
 Los envoltorios transparentes (`env`, `nice`, `time`, `timeout`, `nohup`, `command`, `exec`) se sacan antes del match. El prefijo sugerido queda delante del envoltorio: `heavylane run -- timeout 300 pytest`.
 
 El match es prefijo de `argv`, con basename en `argv[0]`, o `command` más `any_arg`. `python[3] -m X` se normaliza a `X`. `uv run`, `poetry run` y `npx` se atraviesan.
 
-`permissions.py` lee deny y ask de los tres `settings.json`. Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado, niega. Ante la duda, considera que coincide.
+`permissions.py` lee deny y ask de los `settings.json` de usuario, proyecto y local, del root del repositorio, del caché `remote-settings.json`, de la política administrada en disco y de `--settings` y `--disallowedTools` cuando puede leer el proceso de Claude Code. Antes de matchear, parte el comando, saca los mismos envoltorios y asignaciones que Claude Code y aplica deny y ask a cada subcomando. Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado, niega. Ante la duda, considera que coincide.
 
 Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 
@@ -191,7 +191,7 @@ Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 - Un descendiente que llama a `setsid` escapa del grupo.
 - No hay Ctrl-Z.
 - No se aísla ni se limita CPU o RAM.
-- El hook no ve políticas administradas ni `--disallowedTools`.
+- Un `policyHelper`, las reglas de la sesión y los `managedSettings` de un host embebido no son visibles para el hook.
 - `Bash(heavylane run *)` en allow deja pasar el comando envuelto. No hay que ponerlo.
 - Heavylane no es una barrera de seguridad.
 

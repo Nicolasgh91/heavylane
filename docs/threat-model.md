@@ -53,4 +53,4 @@ Heavylane no cambia de usuario y no concede permisos. Un descendiente con `setsi
 
 ## Fuera de alcance
 
-Docker, daemon, cola distribuida y un instalador que edite `settings.json` no forman parte de v1. Políticas administradas y `--disallowedTools` no son visibles para el hook.
+Docker, daemon, cola distribuida y un instalador que edite `settings.json` no forman parte de v1. Un `policyHelper`, las reglas de la sesión y los `managedSettings` de un host embebido siguen sin ser visibles para el hook.

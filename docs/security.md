@@ -25,12 +25,18 @@ La entrada máxima es 1 MiB. Si el JSON no se puede leer, el hook sale con 0 y s
 
 ## Permisos
 
+Antes de matchear, el hook parte el comando y saca los mismos prefijos que Claude Code: `timeout`, `time`, `nice`, `nohup`, `stdbuf`, `command`, `builtin`, `noglob`, asignaciones iniciales y `xargs` sin flags. `timeout 30 pytest` coincide con `Bash(pytest *)`.
+
 `permissions.py` lee deny y ask de:
 
-- `~/.claude/settings.json`
-- `.claude/settings.json`
-- `.claude/settings.local.json`
+- `~/.claude/settings.json`, o `$CLAUDE_CONFIG_DIR/settings.json`
+- el caché `remote-settings.json` del mismo directorio de configuración
+- `.claude/settings.json` del directorio de trabajo
+- `.claude/settings.local.json` del directorio de trabajo y del root del repositorio, o del checkout principal si es un worktree
+- la política administrada en `/etc/claude-code/` o `/Library/Application Support/ClaudeCode/`, incluidos los drop-ins
+- en macOS, los plist de `com.anthropic.claudecode`
+- `--settings` y `--disallowedTools` / `--disallowed-tools` del proceso de Claude Code, cuando ese proceso se puede leer
 
 Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado o en ask, niega. Ante la duda, considera que coincide.
 
-No ve políticas administradas ni `--disallowedTools`. `Bash(heavylane run *)` en allow deja pasar el comando envuelto: no hay que ponerlo.
+Un `policyHelper`, las reglas de la sesión y los `managedSettings` de un host embebido siguen sin verse. `Bash(heavylane run *)` en allow deja pasar el comando envuelto: no hay que ponerlo.
