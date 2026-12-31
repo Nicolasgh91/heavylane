@@ -6,6 +6,7 @@ import hashlib
 import os
 import random
 import secrets
+import signal
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,6 +25,14 @@ Sleeper = Callable[[float], None]
 
 def _noop_emit(event: dict[str, Any]) -> None:
     del event
+
+
+class WaitEnded(Exception):
+    """La espera terminó sin admisión."""
+
+    def __init__(self, outcome: str) -> None:
+        super().__init__(outcome)
+        self.outcome = outcome
 
 
 @dataclass
@@ -81,11 +90,28 @@ class Scheduler:
         self.emit({"event": "ticket_acquired", "seq": seq})
         return Handle(seq=seq, token=token, lock_fd=lock_fd, record=record)
 
-    def wait(self, handle: Handle) -> None:
+    def wait(
+        self,
+        handle: Handle,
+        max_wait: float | None = None,
+        interrupted: Callable[[], bool] | None = None,
+    ) -> None:
         last_reason = ""
+        started = self.clock()
+        self._waiting_seq = handle.seq
         while True:
             with self.store.coordinator():
-                snapshot = self._snapshot_locked()
+                snapshot, records = self._observe_locked()
+                self._reap_locked(snapshot, records)
+                current = next(
+                    (record for record in records if record.get("seq") == handle.seq), None
+                )
+                if current is not None and current.get("cancel_requested"):
+                    raise WaitEnded("cancelled")
+                if interrupted is not None and interrupted():
+                    raise WaitEnded("signaled")
+                if max_wait is not None and self.clock() - started >= max_wait:
+                    raise WaitEnded("abandoned")
                 decision = decide(
                     snapshot,
                     handle.seq,
@@ -121,20 +147,70 @@ class Scheduler:
             self.store.remove(handle.seq, handle.lock_fd)
         handle.lock_fd = -1
 
-    def cancel(self, seq: int) -> None:
+    def cancel(self, seq: int) -> bool:
+        owner: dict[str, Any] | None = None
+        child: dict[str, Any] | None = None
+        orphan = False
+        with self.store.coordinator():
+            boot = process.boot_id()
+            for record in self.store.scan():
+                if record.get("seq") != seq:
+                    continue
+                view = _view(record, boot)
+                if not view.lock_held and not view.orphan:
+                    return False
+                record["cancel_requested"] = True
+                self.store.update(seq, record)
+                raw_owner = record.get("owner")
+                raw_child = record.get("child")
+                owner = raw_owner if isinstance(raw_owner, dict) else None
+                child = raw_child if isinstance(raw_child, dict) else None
+                orphan = view.orphan
+                break
+            else:
+                return False
+        self.emit({"event": "job_cancelled", "seq": seq})
+        if orphan and child is not None:
+            self._signal_child(child, signal.SIGTERM)
+            return True
+        if owner is not None:
+            pid = owner.get("pid")
+            start = owner.get("start")
+            boot_id = owner.get("boot")
+            if isinstance(pid, int) and isinstance(start, str) and isinstance(boot_id, str):
+                process.signal_owner(pid, start, boot_id, signal.SIGTERM)
+        return True
+
+    def token_is_live(self, token: str) -> bool:
+        digest = hashlib.sha256(token.encode()).hexdigest()
         with self.store.coordinator():
             for record in self.store.scan():
-                if record.get("seq") == seq and record.get("lock_held"):
-                    record["cancel_requested"] = True
-                    self.store.update(seq, record)
-                    return
+                if record.get("job_id") == digest and record.get("lock_held"):
+                    return True
+        return False
+
+    def cancel_requested(self, seq: int) -> bool:
+        with self.store.coordinator():
+            record = self._own_record(seq)
+        return bool(record and record.get("cancel_requested"))
 
     def snapshot(self) -> Snapshot:
         with self.store.coordinator():
             return self._snapshot_locked()
 
+    def _own_record(self, seq: int) -> dict[str, Any] | None:
+        for record in self.store.scan():
+            if record.get("seq") == seq:
+                return record
+        return None
+
     def _snapshot_locked(self) -> Snapshot:
+        snapshot, _records = self._observe_locked()
+        return snapshot
+
+    def _observe_locked(self) -> tuple[Snapshot, list[dict[str, Any]]]:
         jobs: list[JobView] = []
+        kept: list[dict[str, Any]] = []
         boot = process.boot_id()
         for record in self.store.scan():
             view = _view(record, boot)
@@ -144,7 +220,56 @@ class Scheduler:
                     self.store.remove(seq, None)
                 continue
             jobs.append(view)
-        return Snapshot(tuple(jobs))
+            kept.append(record)
+        return Snapshot(tuple(jobs)), kept
+
+    def _reap_locked(self, snapshot: Snapshot, records: list[dict[str, Any]]) -> None:
+        waiting = [job.seq for job in snapshot.jobs if job.lock_held and job.state == "waiting"]
+        if not waiting:
+            return
+        first = min(waiting)
+        if not self._caller_is_first(first):
+            return
+        now = self.clock()
+        boot = process.boot_id()
+        for record in records:
+            view = _view(record, boot)
+            if not view.orphan:
+                continue
+            child = record.get("child")
+            if not isinstance(child, dict):
+                continue
+            seq = record.get("seq")
+            if not isinstance(seq, int):
+                continue
+            sent = record.get("term_sent_at")
+            if sent is None:
+                if self._caller_is_first(first):
+                    self._signal_child(child, signal.SIGTERM)
+                    record["term_sent_at"] = now
+                    self.store.update(seq, record)
+                    self.emit({"event": "job_orphaned", "seq": seq})
+                    self.emit({"event": "termination_requested", "seq": seq})
+                continue
+            if (
+                isinstance(sent, int | float)
+                and now - float(sent) >= self.limits.grace
+                and self._caller_is_first(first)
+            ):
+                self._signal_child(child, signal.SIGKILL)
+                self.emit({"event": "job_terminated", "seq": seq})
+
+    def _caller_is_first(self, first: int) -> bool:
+        # El primer waiter es el de menor seq. Quien llama a wait() pasa su seq
+        # por el handle en curso; acá se decide con el snapshot ya tomado.
+        return getattr(self, "_waiting_seq", None) == first
+
+    def _signal_child(self, child: dict[str, Any], sig: signal.Signals) -> None:
+        pid = child.get("pid")
+        start = child.get("start")
+        boot = child.get("boot")
+        if isinstance(pid, int) and isinstance(start, str) and isinstance(boot, str):
+            process.signal_group(pid, sig, start, boot)
 
 
 def _view(record: dict[str, Any], boot: str) -> JobView:
@@ -160,7 +285,8 @@ def _view(record: dict[str, Any], boot: str) -> JobView:
         and child.get("boot") == boot
         and isinstance(child.get("pid"), int)
         and isinstance(child.get("start"), str)
-        and process.same_process(child["pid"], child["start"], child["boot"])
+        and isinstance(child.get("boot"), str)
+        and process.group_is_ours(child["pid"], child["start"], child["boot"])
     ):
         orphan = True
     reservation = record.get("reservation")
@@ -169,10 +295,16 @@ def _view(record: dict[str, Any], boot: str) -> JobView:
     seq = record.get("seq")
     if not isinstance(seq, int):
         seq = 0
+    label = record.get("label")
+    exe = record.get("exe")
+    argc = record.get("argc")
     return JobView(
         seq=seq,
         state=persisted,
         lock_held=lock_held,
         reservation=reservation,
         orphan=orphan,
+        label=label if isinstance(label, str) else "",
+        exe=exe if isinstance(exe, str) else "",
+        argc=argc if isinstance(argc, int) else 0,
     )

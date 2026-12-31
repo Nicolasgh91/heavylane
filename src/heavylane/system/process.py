@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -67,3 +69,50 @@ def same_process(pid: int, recorded_start: str, recorded_boot: str) -> bool:
     if current is None:
         return False
     return current[1] == recorded_start and current[2] == recorded_boot
+
+
+def group_alive(pgid: int) -> bool | None:
+    """True si el grupo vive, False si murió, None si no es nuestro."""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return None
+    return True
+
+
+def group_is_ours(pgid: int, recorded_start: str, recorded_boot: str) -> bool:
+    if recorded_boot != boot_id():
+        return False
+    alive = group_alive(pgid)
+    if alive is not True:
+        return False
+    current = identity(pgid)
+    if current is None:
+        return True
+    return current[1] == recorded_start and current[2] == recorded_boot
+
+
+def signal_group(pgid: int, sig: signal.Signals, recorded_start: str, recorded_boot: str) -> bool:
+    if not group_is_ours(pgid, recorded_start, recorded_boot):
+        return False
+    try:
+        os.killpg(pgid, sig)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return False
+    return True
+
+
+def signal_owner(pid: int, recorded_start: str, recorded_boot: str, sig: signal.Signals) -> bool:
+    if not same_process(pid, recorded_start, recorded_boot):
+        return False
+    try:
+        os.kill(pid, sig)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return False
+    return True

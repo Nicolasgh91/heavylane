@@ -13,6 +13,7 @@ from pathlib import Path
 def _run(args: list[str], state: str, timeout: float = 10) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["HEAVYLANE_STATE_DIR"] = state
+    env["HOME"] = state
     return subprocess.run(
         [sys.executable, "-m", "heavylane", *args],
         check=False,
@@ -42,6 +43,7 @@ class RunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env = os.environ.copy()
             env["HEAVYLANE_STATE_DIR"] = tmp
+            env["HOME"] = tmp
             producer = subprocess.Popen(
                 [sys.executable, "-m", "heavylane", "run", "--", "yes"],
                 stdout=subprocess.PIPE,
@@ -70,6 +72,7 @@ class RunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env = os.environ.copy()
             env["HEAVYLANE_STATE_DIR"] = tmp
+            env["HOME"] = tmp
             holder = subprocess.Popen(
                 [
                     sys.executable,

@@ -1,14 +1,25 @@
 # Heavylane
 
-Cola local, sin daemon, para que los comandos pesados corran de a N. El agente no importa: Claude Code es la primera integración prevista.
+Cola local, sin daemon, para que los comandos pesados corran de a N. Varias terminales o agentes pueden lanzar tests, builds o `terraform apply` a la vez; sin un tope, se pisan. El agente no importa: Claude Code es la primera integración.
 
 Cada `heavylane run` es un proceso que entra a la cola, espera su turno y supervisa al comando. El estado vive en disco y la vida de cada trabajo es un `flock` del kernel.
 
+```mermaid
+flowchart LR
+  agente[Agente o terminal] --> hook[hook]
+  hook -->|SAFE| permiso[flujo normal]
+  hook -->|HEAVY| deny[deny y prefijo]
+  deny --> run[heavylane run]
+  agente --> run
+  run --> cola[cola local]
+  cola --> comando[comando]
+```
+
 ## Estado
 
-La cola y `heavylane run` ya funcionan. En esta etapa la CLI usa los valores de fábrica: un slot y sondeo de 200 ms.
+Ya funcionan la cola, `heavylane run`, `status`, `cancel`, la configuración TOML, las señales, el timeout, la recolección de huérfanos, el clasificador y el hook de Claude Code.
 
-Todavía no están la configuración TOML, las señales, el timeout, la recolección activa de huérfanos, `cancel`, `status`, el historial, el clasificador ni el hook.
+Todavía no están la medición de memoria, la rotación del historial ni `stats`.
 
 ## Requisitos
 
@@ -38,7 +49,31 @@ heavylane: outcome=completed seq=1
 
 Dos terminales pueden lanzar trabajos a la vez. Con el slot de fábrica, el segundo espera a que termine el primero.
 
+```bash
+heavylane status
+heavylane cancel 1
+heavylane run --timeout 30s -- sleep 60
+heavylane classify -- pytest
+```
+
+El hook se pega con el fragmento de `heavylane hook claude-code --print-config`. Si ve un comando pesado, niega y pide reintentar con `heavylane run --max-wait 10m -- …` y `run_in_background`.
+
+La configuración vive en `~/.config/heavylane/config.toml`. Si el archivo no existe, rigen los valores de fábrica. Una clave o un tipo desconocido sale con 125.
+
 El directorio de estado es `$HEAVYLANE_STATE_DIR`, si no `$XDG_STATE_HOME/heavylane`, si no `~/.local/state/heavylane`.
+
+## Límites
+
+- Un comando que pide contraseña no anda: no hay terminal de control.
+- Un descendiente que llama a `setsid` escapa del grupo.
+- No hay Ctrl-Z.
+- No se aísla ni se limita CPU o RAM.
+- El hook no ve políticas administradas ni `--disallowedTools`.
+- Heavylane no es una barrera de seguridad.
+
+## Qué no está todavía
+
+Medición de memoria, rotación del historial y `stats`. Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida e instalador que edite `settings.json`.
 
 ## Desarrollo
 
@@ -52,8 +87,10 @@ bash scripts/ci.sh
 ## Documentación
 
 - [docs/architecture.md](docs/architecture.md): módulos, tickets, estados, espera e invariantes.
+- [docs/security.md](docs/security.md): códigos de salida del hook.
 - [docs/threat-model.md](docs/threat-model.md): activos, fronteras y STRIDE.
 - [docs/decisions/](docs/decisions/): decisiones de diseño.
+- [CONTRIBUTING.md](CONTRIBUTING.md): cómo correr todo en 5 minutos.
 
 ## Licencia
 

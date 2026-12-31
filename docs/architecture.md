@@ -2,7 +2,7 @@
 
 Heavylane es una cola local, sin daemon, para que los comandos pesados corran de a N. El estado vive en disco y los locks son del kernel. Cada `heavylane run` es un proceso que entra a la cola, espera su turno y supervisa a su hijo.
 
-La cola, el arranque en dos tiempos y `heavylane run` ya están implementados. El clasificador, el hook, la configuración TOML, las señales, el timeout y la recolección de huérfanos llegan en fases posteriores. En esta fase la CLI usa los valores de fábrica: un slot y sondeo de 200 ms.
+La cola, `heavylane run`, la configuración TOML, las señales, el timeout, la recolección de huérfanos, `cancel`, `status`, el historial básico, el clasificador y el hook de Claude Code ya están implementados. La medición de memoria, la rotación del historial y `stats` llegan en fases posteriores. Sin archivo de configuración, la CLI usa un slot, sondeo de 200 ms, timeout de 30 min y gracia de 10 s.
 
 ## Módulos
 
@@ -35,12 +35,12 @@ flowchart TD
 - `core/scheduler.py` es la única puerta a la cola: `submit`, `Handle.wait/attach/release`, `cancel(seq)`, `snapshot`.
 - `storage/securefs.py` abre el directorio de estado una sola vez con `O_DIRECTORY|O_NOFOLLOW`, comprueba con `fstat` que `st_uid == euid` y que el modo es `0700`, y después opera con `dir_fd`.
 - `storage/tickets.py` trabaja bajo el lock del coordinador y no importa `core`.
-- `storage/history.py` usa su propio `history.lock`. Agrega con `O_APPEND`, una escritura por línea.
+- `storage/history.py` usa su propio `history.lock`. Agrega con `O_APPEND`, una escritura por línea. `append_to` abre el directorio de estado para quien no lo tiene abierto, como el hook.
 - `execution/supervisor.py` hace `Popen` sin shell, con `start_new_session=True`, y no ejecuta antes de `release()`.
 - `system/process.py` resuelve identidad y señales. `system/memory.py` devuelve `None` cuando no puede medir.
 - `classify/` es un lexer propio y reglas en `default_rules.toml`. No ejecuta nada.
 
-El scheduler no importa history. Recibe `emit: Callable[[Event], None]` y un reloj. Mientras el historial no existe, `cli` deja `emit` vacío. El hook de Claude Code importa solo classify, config, history y permissions: no conoce la cola.
+El scheduler no importa history. Recibe `emit: Callable[[Event], None]` y un reloj. `cli` conecta ese callback con `history.append`. El hook de Claude Code importa solo classify, config, history y permissions: no conoce la cola.
 
 `checkpoint()` es una función vacía en `checkpoint.py`. El lanzador de tests la reemplaza para matar el proceso en un punto. Producción no la observa.
 
@@ -127,7 +127,7 @@ Salidas del proceso: la del comando (`completed` / `failed`), 75 `abandoned`, 12
 
 Eventos JSONL versionados: `job_submitted`, `ticket_acquired`, `job_waiting` (si cambia el motivo), `job_admitted`, `job_started`, `job_timeout`, `termination_requested`, `job_terminated`, `job_completed`, `job_failed`, `job_cancelled`, `job_orphaned`, `lock_recovered`, `command_rejected`, `memory_unreadable`. Una versión desconocida se saltea.
 
-El historial no guarda el comando ni `argv`: id de regla, label, seq, outcome y tiempos. Rota a 5 MiB y guarda 3 archivos, bajo `history.lock`, para que el hook no tome el lock del coordinador. Un error de disco avisa y no cambia la salida del trabajo.
+El historial no guarda el comando ni `argv`: id de regla, label, seq, outcome y tiempos. El append usa `history.lock` y `O_APPEND`, una escritura por línea. La rotación a 5 MiB con 3 archivos llega en la fase de métricas. Un error de disco avisa y no cambia la salida del trabajo. Una versión desconocida se saltea al leer.
 
 `memory_unreadable`, la cuarentena y el kill de un huérfano salen por `emit`. El scheduler observa; history persiste del otro lado del callback.
 
@@ -156,7 +156,7 @@ argv = ["terraform", "apply"]
 
 Duración de límites: `(\d+h)?(\d+m)?(\d+s)?`, no vacía, mayor que 0, máximo 7 días. Tamaño: `\d+(KiB|MiB|GiB)`.
 
-Si en Linux la memoria no se puede leer en una vuelta, se admite con aviso y evento `memory_unreadable`. `memory_observed` es la suma de RSS del grupo, aproximada, solo Linux.
+La sección `memory` se carga y se valida. La medición de disponible y de RSS del grupo llega en la fase de recursos: hasta entonces `available()` y `group_rss()` devuelven `None`, y un `min_available` en macOS sale con 125 al cargar.
 
 ## Hook
 
@@ -211,6 +211,6 @@ Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 
 ## Qué no está todavía
 
-Faltan la configuración TOML, las señales y el timeout, la recolección activa de huérfanos, `cancel`, `status`, el historial, el clasificador y el hook. Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida, e instalador que edite `settings.json`.
+Faltan la medición de memoria, la rotación del historial y `stats`. Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida, e instalador que edite `settings.json`.
 
 `cli` abre el directorio de estado y arma el `TicketStore` que recibe el scheduler. El scheduler sigue sin importar history.
