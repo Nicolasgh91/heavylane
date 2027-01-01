@@ -24,3 +24,7 @@ Mismos comandos, mismos archivos, misma configuración. Cambia el lenguaje.
 - Ningún test se afloja ni se pierde en el camino.
 - Una sola dependencia: `libc`.
 - `unsafe` en un solo archivo.
+
+## Con el repo público
+
+- [ ] macOS: con cien procesos a la vez, a veces uno falla con «No such file or directory» al entrar. Arreglarlo y volver a prender su control.
