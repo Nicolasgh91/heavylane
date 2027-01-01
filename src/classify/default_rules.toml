@@ -1,0 +1,60 @@
+# Reglas de fábrica. Un PR que agrega una herramienta suma un bloque acá
+# y una fila en tests/classifier/cases.json.
+
+wrappers = ["env", "nice", "time", "timeout", "nohup", "command", "exec"]
+
+[[rule]]
+id = "pytest"
+argv = ["pytest"]
+
+[[rule]]
+id = "npm-test"
+argv = ["npm", "test"]
+
+[[rule]]
+id = "npm-run-test"
+argv = ["npm", "run", "test"]
+
+[[rule]]
+id = "npm-run-build"
+argv = ["npm", "run", "build"]
+
+[[rule]]
+id = "make-test"
+argv = ["make", "test"]
+
+[[rule]]
+id = "make-build"
+argv = ["make", "build"]
+
+[[rule]]
+id = "cargo"
+argv = ["cargo"]
+
+[[rule]]
+id = "go-test"
+argv = ["go", "test"]
+
+[[rule]]
+id = "mvn"
+argv = ["mvn"]
+
+[[rule]]
+id = "gradle"
+argv = ["gradle"]
+
+[[rule]]
+id = "docker-build"
+argv = ["docker", "build"]
+
+[[rule]]
+id = "jest"
+argv = ["jest"]
+
+[[rule]]
+id = "vitest"
+argv = ["vitest"]
+
+[[rule]]
+id = "tsc"
+argv = ["tsc"]

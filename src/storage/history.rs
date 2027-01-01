@@ -31,7 +31,7 @@ fn encode(event: &Event) -> Object {
     if let Some(seq) = event.seq {
         object.insert("seq".to_owned(), Value::Int(seq.cast_signed()));
     }
-    if let Some((key, value)) = &event.detail {
+    for (key, value) in &event.details {
         object.insert((*key).to_owned(), Value::Str(value.clone()));
     }
     object

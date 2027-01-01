@@ -50,7 +50,7 @@ impl<'s> Scheduler<'s> {
 
     pub fn submit(&self, request: &Request<'_>) -> Result<Handle> {
         if self.limits.budget.is_some_and(|budget| request.reservation > budget) {
-            (self.emit)(Event { name: "command_rejected", seq: None, detail: Some(("reason", "reservation".into())) });
+            (self.emit)(Event::named("command_rejected").with("reason", "reservation"));
             return Err(Error::new("reservation exceeds budget"));
         }
         let owner = process::identity(std::process::id().cast_signed())

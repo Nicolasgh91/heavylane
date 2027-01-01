@@ -39,7 +39,7 @@ for file in json.load(sys.stdin)["data"][0]["files"]:
     total = carpetas.setdefault(name.partition("/")[0], [0, 0])
     total[0] += lines["covered"]
     total[1] += lines["count"]
-bajas = [name for name in ("core", "encoding", "execution", "storage") if carpetas[name][0] * 100 < MINIMO * carpetas[name][1]]
+bajas = [name for name in ("classify", "core", "encoding", "execution", "integrations", "storage") if carpetas[name][0] * 100 < MINIMO * carpetas[name][1]]
 for name in bajas:
     print(f"cobertura de {name} por debajo de {MINIMO} %", file=sys.stderr)
 sys.exit(bool(bajas))' "$PWD"

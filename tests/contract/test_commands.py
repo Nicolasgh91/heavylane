@@ -122,8 +122,13 @@ class CommandTests(unittest.TestCase):
                 ["cancel", "99"],
                 ["status", "--nope"],
                 ["inside", "x"],
-                ["classify", "--", "true"],
-                ["hook", "claude-code"],
+                ["classify"],
+                ["classify", "--"],
+                ["classify", "true"],
+                ["classify", "--nope", "--", "true"],
+                ["hook"],
+                ["hook", "otro"],
+                ["hook", "claude-code", "--nope"],
             ):
                 done = call(args, home)
                 self.assertEqual((done.returncode, done.stdout), (125, ""), args)

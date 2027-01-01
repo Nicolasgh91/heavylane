@@ -39,4 +39,6 @@ Antes de matchear, el hook parte el comando y saca los mismos prefijos que Claud
 
 Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado o en ask, niega. Ante la duda, considera que coincide.
 
+La versión en Rust mira **cada** `heavylane run` de la línea, también adentro de `bash -c`, de `$(…)` o de otro `heavylane run`, y el programa de un shell envuelto. La de Python solo mira el primero: no la uses con reglas que tengan que cumplirse.
+
 Un `policyHelper`, las reglas de la sesión y los `managedSettings` de un host embebido siguen sin verse. `Bash(heavylane run *)` en allow deja pasar el comando envuelto: no hay que ponerlo.

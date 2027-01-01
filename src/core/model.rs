@@ -120,18 +120,24 @@ impl Outcome {
 pub struct Event {
     pub name: &'static str,
     pub seq: Option<u64>,
-    pub detail: Option<(&'static str, String)>,
+    pub details: Vec<(&'static str, String)>,
 }
 
 impl Event {
     #[must_use]
     pub fn new(name: &'static str, seq: u64) -> Self {
-        Self { name, seq: Some(seq), detail: None }
+        Self { seq: Some(seq), ..Self::named(name) }
+    }
+
+    /// Uno que no es de ningún trabajo.
+    #[must_use]
+    pub fn named(name: &'static str) -> Self {
+        Self { name, seq: None, details: Vec::new() }
     }
 
     #[must_use]
     pub fn with(mut self, key: &'static str, value: impl Into<String>) -> Self {
-        self.detail = Some((key, value.into()));
+        self.details.push((key, value.into()));
         self
     }
 }

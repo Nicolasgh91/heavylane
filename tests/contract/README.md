@@ -8,6 +8,7 @@ Prueban el binario de Rust desde afuera. Se corren con `scripts/ci-rust.sh`.
 - `test_stress.py`: cuarenta procesos con fallas al azar.
 - `test_commands.py`: comandos, historial y argumentos.
 - `test_formats.py`: JSON, TOML y SHA-256 contra los de Python.
+- `test_hook.py`: `classify` y el hook, contra Python y desde afuera.
 
 ## De Python a Rust
 
@@ -31,4 +32,8 @@ Dónde quedó cada test interno de la cola.
 | `test_queue` y `test_crash` (2) | `test_order.py` y `test_recovery.py` |
 | `test_layers` (12) | `tests/layers.rs`. Los de `importlib` y las rutas relativas no aplican en Rust |
 | `test_late_sigterm_after_cancel_keeps_exit_143` | `test_recovery.py`: señales durante todo el cierre |
-| `test_classify`, `test_classify_branches`, `test_hook`, `test_cases` | Llegan con T-14 |
+| `test_classify` y `test_classify_branches` (15) | `src/classify/*.rs`; los del historial, en `test_hook.py` |
+| `test_cases` (2) | `src/classify/classifier.rs`, con el mismo `cases.json`; lo del azar, en `test_hook.py` |
+| `test_hook`, permisos (10) | `tests/permissions.rs` |
+| `test_hook`, decisiones y tiempo (10) | `src/integrations/claude_code/adapter.rs` y `test_hook.py` |
+| `integration/test_classify` (3) | `existing.py` |

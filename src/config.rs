@@ -56,7 +56,7 @@ impl Default for Config {
     }
 }
 
-fn home() -> Result<PathBuf> {
+pub fn home() -> Result<PathBuf> {
     std::env::home_dir()
         .filter(|path| !path.as_os_str().is_empty())
         .ok_or_else(|| Error::new("cannot find the home directory"))
