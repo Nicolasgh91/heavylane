@@ -49,8 +49,8 @@ Si la memoria de Linux no se puede leer en una vuelta, la cola admite con aviso 
 
 ### Elevación
 
-Heavylane no cambia de usuario y no concede permisos. Un descendiente con `setsid` sale del grupo y queda fuera de la supervisión. El hook niega y sugiere un prefijo; no reescribe el comando por detrás de las reglas de permisos. Si el hook falla, el comportamiento depende del código de salida que documentará `docs/security.md`.
+Heavylane no cambia de usuario y no concede permisos. Un descendiente con `setsid` sale del grupo y queda fuera de la supervisión. El hook niega y sugiere un prefijo; no reescribe el comando por detrás de las reglas de permisos. Si el hook falla, el comportamiento depende del código de salida documentado en [security.md](security.md).
 
 ## Fuera de alcance
 
-Docker, daemon, cola distribuida y un instalador que edite `settings.json` no forman parte de v1. Políticas administradas y `--disallowedTools` no son visibles para el hook.
+Docker, daemon, cola distribuida y un instalador que edite `settings.json` no forman parte de v1. Un `policyHelper`, las reglas de la sesión y los `managedSettings` de un host embebido siguen sin ser visibles para el hook.

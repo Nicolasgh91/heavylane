@@ -27,6 +27,7 @@ ALLOW: dict[str, frozenset[str]] = {
             "heavylane.storage.tickets",
             "heavylane.storage.securefs",
             "heavylane.config",
+            "heavylane.integrations.claude_code",
         }
     ),
     "heavylane.config": frozenset(),
