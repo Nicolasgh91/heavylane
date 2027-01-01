@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
+# Control completo: formato, clippy, tests y las reglas del ADR 0014.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python -m pip install -e ".[dev]"
-python -m ruff check src tests scripts
-python -m ruff format --check src tests scripts
-python -m mypy
-python -m bandit -r src -q -c pyproject.toml
-hook=$(mktemp -d)
-printf '%s\n' 'import coverage; coverage.process_startup()' > "$hook/sitecustomize.py"
-export PYTHONPATH="$hook${PYTHONPATH:+:$PYTHONPATH}"
-export COVERAGE_PROCESS_START="$PWD/pyproject.toml"
-python -m coverage erase
-python -m coverage run -m unittest discover -s tests -v
-python -m coverage combine
-python -m coverage report
-rm -rf "$hook"
-rm -rf dist
-python -m build --wheel --outdir dist
-python scripts/check_wheel.py dist/*.whl
+
+paquetes=$(sed -n 's/^name = "\(.*\)"$/\1/p' Cargo.lock | sort | paste -sd' ' -)
+if [ "$paquetes" != "heavylane libc" ]; then
+  echo "ci: Cargo.lock solo puede tener heavylane y libc. Tiene: $paquetes" >&2
+  exit 1
+fi
+
+con_unsafe=$(grep -rlE '(allow|expect)\(unsafe_code\)' --include='*.rs' src tests examples || true)
+if [ "$con_unsafe" != "src/system/sys.rs" ]; then
+  echo "ci: unsafe solo va en src/system/sys.rs. Está en: $con_unsafe" >&2
+  exit 1
+fi
+
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --features fault-injection -- -D warnings
+cargo test --locked
+cargo build --locked --release
+cargo build --locked --examples
+cargo build --locked --features fault-injection --target-dir target/fault
+scripts/contract.sh "$PWD/target/release/heavylane" "$PWD/target/fault/debug/heavylane" "$PWD/target/debug/examples/formats"

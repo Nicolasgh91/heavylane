@@ -8,32 +8,6 @@ La cola, `heavylane run`, la configuración TOML, las señales, el timeout, la r
 
 ```mermaid
 flowchart TD
-  hook[integrations_claude_code] --> classify
-  hook --> config
-  hook --> history
-  cli --> scheduler
-  cli --> supervisor
-  cli --> classify
-  cli --> history
-  cli --> config
-  cli --> model
-  scheduler --> admission
-  scheduler --> model
-  scheduler --> tickets
-  admission --> model
-  supervisor --> model
-  tickets --> securefs
-  history --> securefs
-  scheduler --> processMod[system_process]
-  scheduler --> memory
-  supervisor --> processMod
-  supervisor --> memory
-```
-
-Ese es el grafo de la versión en Python. La versión en Rust conserva los módulos y las reglas de capas, y suma `encoding` (JSON, TOML y SHA-256 propios) y `system/sys`, el único archivo con `unsafe`:
-
-```mermaid
-flowchart TD
   cli --> scheduler
   cli --> supervisor
   cli --> history
@@ -68,21 +42,22 @@ flowchart TD
   supervisor --> sys
 ```
 
-- `core/model.py` es una hoja: tipos de snapshot, admisión, ticket y resultado. Sin I/O.
-- `core/admission.py` expone `decide(snapshot, job_id, limits, available) -> Admit | Wait`. Es pura.
-- `core/scheduler.py` es la única puerta a la cola: `submit`, `Handle.wait/attach/release`, `cancel(seq)`, `snapshot`.
-- `storage/securefs.py` abre el directorio de estado una sola vez con `O_DIRECTORY|O_NOFOLLOW`, comprueba con `fstat` que `st_uid == euid` y que el modo es `0700`, y después opera con `dir_fd`.
-- `storage/tickets.py` trabaja bajo el lock del coordinador y no importa `core`.
-- `storage/history.py` usa su propio `history.lock`. Agrega con `O_APPEND`, una escritura por línea. `append_to` abre el directorio de estado para quien no lo tiene abierto, como el hook.
-- `execution/supervisor.py` hace `Popen` sin shell, con `start_new_session=True`, y no ejecuta antes de `release()`.
-- `system/process.py` resuelve identidad y señales. `system/memory.py` devuelve `None` cuando no puede medir.
-- `classify/` es un lexer propio y reglas en `default_rules.toml`. No ejecuta nada.
+- `core/model` es una hoja: los tipos de la cola. Sin I/O.
+- `core/admission` decide quién entra. Es pura.
+- `core/scheduler` es la única puerta a la cola: `submit`, `wait`, `attach`, `release`, `cancel`, `snapshot`.
+- `storage/securefs` abre el directorio de estado una sola vez, sin seguir enlaces, comprueba dueño y modo `0700`, y después todo es relativo a él.
+- `storage/tickets` trabaja con el lock del coordinador tomado y no conoce la cola.
+- `storage/history` usa su propio `history.lock`. Una escritura por línea.
+- `execution/supervisor` crea el proceso en dos tiempos y no lo ejecuta antes de `release`. `execution/bootstrap` es el lado del hijo.
+- `system/process` resuelve identidad y señales. `system/memory` todavía no mide.
+- `classify/` es un lexer propio y reglas en `default_rules.toml`, que viajan en el binario. No ejecuta nada.
+- `integrations/claude_code` responde al hook. No conoce la cola.
 
-El scheduler no importa history. Recibe `emit: Callable[[Event], None]` y un reloj. `cli` conecta ese callback con `history.append`. El hook de Claude Code importa solo classify, config, history y permissions: no conoce la cola.
+El scheduler no conoce el historial: avisa cada evento y `cli` lo guarda.
 
-`checkpoint()` es una función vacía en `checkpoint.py`. El lanzador de tests la reemplaza para matar el proceso en un punto. Producción no la observa.
+`checkpoint` no hace nada en el binario normal. El de prueba (`--features fault-injection`) muere o se congela en el punto que se le pida.
 
-Un test de arquitectura recorre cada módulo con `ast.walk`, incluidos los imports dentro de funciones, y falla si una capa cruza este grafo o si en `src/` aparece `importlib` o `__import__`.
+`tests/layers.rs` mira cada archivo, también las rutas dentro de funciones, y falla si una capa cruza este grafo.
 
 ## Directorio de estado
 
@@ -205,7 +180,7 @@ argv = ["terraform", "apply"]
 
 Duración de límites: `(\d+h)?(\d+m)?(\d+s)?`, no vacía, mayor que 0, máximo 7 días. Tamaño: `\d+(KiB|MiB|GiB)`.
 
-La sección `memory` se carga y se valida. La medición de disponible y de RSS del grupo llega en la fase de recursos: hasta entonces `available()` y `group_rss()` devuelven `None`, y un `min_available` en macOS sale con 125 al cargar.
+La sección `memory` se carga y se valida. La medición de disponible y de RSS del grupo llega en la fase de recursos: hasta entonces `min_available` y `default_reservation` avisan que no hacen nada, y un `min_available` en macOS sale con 125 al cargar.
 
 ## Hook
 
@@ -222,15 +197,17 @@ Los envoltorios transparentes (`env`, `nice`, `time`, `timeout`, `nohup`, `comma
 
 El match es prefijo de `argv`, con basename en `argv[0]`, o `command` más `any_arg`. `python[3] -m X` se normaliza a `X`. `uv run`, `poetry run` y `npx` se atraviesan.
 
-`permissions.py` lee deny y ask de los `settings.json` de usuario, proyecto y local, del root del repositorio, del caché `remote-settings.json`, de la política administrada en disco y de `--settings` y `--disallowedTools` cuando puede leer el proceso de Claude Code. Antes de matchear, parte el comando, saca los mismos envoltorios y asignaciones que Claude Code y aplica deny y ask a cada subcomando. Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado, niega. Ante la duda, considera que coincide.
+El hook lee deny y ask de los `settings.json` de usuario, proyecto y local, del root del repositorio, del caché `remote-settings.json`, de la política administrada en disco y de `--settings` y `--disallowedTools` cuando puede leer el proceso de Claude Code. Antes de matchear, parte el comando, saca los mismos envoltorios y asignaciones que Claude Code y aplica deny y ask a cada subcomando. Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado, niega. Ante la duda, considera que coincide.
 
 Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 
 ## CLI
 
-`run [--label --reserve --max-wait --timeout --explain] -- cmd` · `status [--json]` · `cancel <seq>` · `classify [--json] -- cmd` · `stats` · `hook claude-code [--print-config]`.
+`run [--label --reserve --max-wait --timeout --explain] -- cmd` · `status [--json]` · `cancel <seq>` · `inside` · `classify [--json] -- cmd` · `stats` · `hook claude-code [--print-config]`.
 
 `status` separa lo confirmado (el `.lock` y los estados persistidos) de lo observado (huérfano, memoria). Muestra seq, no el token.
+
+`inside` sale con 0 si corre adentro de un trabajo con su lugar.
 
 `cancel <seq>` marca el ticket y manda `SIGTERM` al dueño verificado. Si es huérfano, termina el grupo con la regla de identidad.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prueba un binario de Rust desde afuera. Uso: contract-rust.sh <normal> <de prueba> <formats>
+# Prueba el binario desde afuera. Uso: contract.sh <normal> <de prueba> <formats>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export HEAVYLANE_BIN=$1 HEAVYLANE_FAULT_BIN=$2 HEAVYLANE_FORMATS_BIN=$3 PYTHONDONTWRITEBYTECODE=1

@@ -12,7 +12,7 @@ Si el hijo ejecuta el comando antes de que el padre anote su identidad, una muer
 
 El hijo arranca, espera en un pipe y no usa stdin. El padre anota la identidad del hijo y recién entonces escribe en el pipe. Si el padre muere antes, el hijo lee EOF y no ejecuta.
 
-Antes de `execvp`, el bootstrap y el camino anidado restauran `SIG_DFL` para `SIGPIPE` y `SIGXFSZ`. Python arranca con `SIGPIPE` ignorado, y `execvp` conserva esa disposición. Sin el reset, `heavylane run -- yes | head -n1` no terminaría como el comando pelado.
+Antes de `execvp`, el bootstrap y el camino anidado restauran `SIG_DFL` para `SIGPIPE` y `SIGXFSZ`. Rust arranca con `SIGPIPE` ignorado, y `execvp` conserva esa disposición. Sin el reset, `heavylane run -- yes | head -n1` no terminaría como el comando pelado.
 
 ## Consecuencias
 

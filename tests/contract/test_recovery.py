@@ -18,7 +18,6 @@ from support import (
     jobs,
     queue,
     start,
-    start_python,
     state,
     states,
     stubborn,
@@ -155,32 +154,20 @@ class QueueRecoveryTests(unittest.TestCase):
                 self.assertEqual(running[2].wait(timeout=10), 0)
 
     def test_an_orphan_dies_before_the_next_one_runs(self) -> None:
-        # Lo limpia un cliente de Rust, lo haya dejado la versión que lo haya dejado.
-        for client in (start, start_python):
-            with self.subTest(client=client.__name__), queue() as (home, running):
-                write_config(home, GRACE)
-                command, pids = stubborn(home)
-                running.append(client(["run", "--", *command], home))
-                family = pids()
-                running[0].kill()
-                running[0].wait(timeout=5)
-                probe = "for pid in $0 $1; do kill -0 $pid 2>/dev/null && echo vivo; done; true"
-                done = call(["run", "--", "sh", "-c", probe, *map(str, family)], home)
-                self.assertEqual((done.returncode, done.stdout), (0, ""))
-                names = [event["event"] for event in events(home) if event.get("seq") == 1]
-                self.assertEqual(
-                    names[-3:], ["job_orphaned", "termination_requested", "job_terminated"]
-                )
-
-    def test_python_cleans_an_orphan_left_by_rust(self) -> None:
         with queue() as (home, running):
             write_config(home, GRACE)
-            running.append(start(["run", "--", "sleep", "60"], home))
-            until_state(home, 1, "running")
+            command, pids = stubborn(home)
+            running.append(start(["run", "--", *command], home))
+            family = pids()
             running[0].kill()
             running[0].wait(timeout=5)
-            running.append(start_python(["run", "--", "true"], home))
-            self.assertEqual(running[1].wait(timeout=20), 0)
+            probe = "for pid in $0 $1; do kill -0 $pid 2>/dev/null && echo vivo; done; true"
+            done = call(["run", "--", "sh", "-c", probe, *map(str, family)], home)
+            self.assertEqual((done.returncode, done.stdout), (0, ""))
+            names = [event["event"] for event in events(home) if event.get("seq") == 1]
+            self.assertEqual(
+                names[-3:], ["job_orphaned", "termination_requested", "job_terminated"]
+            )
 
     def test_an_orphan_without_a_queue_stays_visible(self) -> None:
         with queue() as (home, running):

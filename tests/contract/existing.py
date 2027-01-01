@@ -1,6 +1,6 @@
-"""Corre contra Rust los tests de integración de la versión en Python, sin tocarlos.
+"""Corre los tests de integración que vienen de la versión en Python, sin tocarlos.
 
-El puente hace que `python -m heavylane` sea el binario de Rust.
+El puente hace que `python -m heavylane` sea el binario.
 """
 
 from __future__ import annotations
