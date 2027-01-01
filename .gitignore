@@ -1,4 +1,11 @@
 .tools/
+.venv/
+.coverage
+.coverage.*
+.mypy_cache/
+.ruff_cache/
 __pycache__/
+*.egg-info/
+build/
 target/
 dist/
