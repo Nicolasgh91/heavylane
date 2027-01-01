@@ -9,6 +9,7 @@ import os
 import random
 import re
 import subprocess
+import sys
 import tomllib
 import unittest
 from collections.abc import Callable
@@ -143,6 +144,8 @@ class FormatTests(unittest.TestCase):
         self._compare("json", JSON_SEEDS, python_json)
 
     def test_toml(self) -> None:
+        # Desde Python 3.15, tomllib lee TOML 1.1. Heavylane lee 1.0.
+        self.assertLess(sys.version_info, (3, 15), "para comparar hace falta Python 3.11 a 3.14")
         self._compare("toml", TOML_SEEDS, python_toml)
 
     def test_sha256(self) -> None:
