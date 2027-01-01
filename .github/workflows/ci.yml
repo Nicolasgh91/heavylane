@@ -13,6 +13,10 @@ jobs:
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # En un repo privado, sin esto no puede ver qué archivos cambió el PR.
+      pull-requests: read
     outputs:
       platform: ${{ steps.filter.outputs.platform }}
     steps:
@@ -32,6 +36,39 @@ jobs:
         with:
           fetch-depth: 0
       - run: bash scripts/gitleaks.sh
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: bash scripts/ci-rust.sh
+
+  # Solo con el repo público: en uno privado, los minutos de macOS cuestan más.
+  rust-macos:
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: bash scripts/ci-rust.sh
+
+  rust-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: bash scripts/coverage-rust.sh
 
   linux:
     runs-on: ubuntu-latest

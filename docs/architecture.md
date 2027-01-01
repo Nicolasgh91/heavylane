@@ -50,6 +50,9 @@ flowchart TD
   scheduler --> process[system/process]
   scheduler --> memory[system/memory]
   scheduler --> sha256[encoding/sha256]
+  scheduler --> json
+  process --> model
+  process --> sha256
   admission --> model
   supervisor --> model
   supervisor --> process

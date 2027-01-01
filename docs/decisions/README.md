@@ -13,3 +13,4 @@
 - [0011](0011-respect-permission-rules.md): respetar las reglas de permisos.
 - [0012](0012-cancel-without-control-plane.md): cancel sin plano de control.
 - [0013](0013-ticket-liveness.md): la vida del ticket es un archivo de lock distinto.
+- [0014](0014-rust.md): Rust, con una sola dependencia.

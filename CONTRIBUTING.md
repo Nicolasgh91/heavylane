@@ -7,6 +7,12 @@ python -m pip install -e ".[dev]"
 bash scripts/ci.sh
 ```
 
+La versión en Rust se controla con:
+
+```bash
+bash scripts/ci-rust.sh
+```
+
 Hace falta Python ≥ 3.11. El runtime no tiene dependencias fuera de la biblioteca estándar.
 
 Para probar una regla nueva:
