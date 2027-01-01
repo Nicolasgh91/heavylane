@@ -11,10 +11,11 @@ Two terminals and three agents start their tests at once, and everything grinds 
 ## Install
 
 ```bash
-uv tool install "heavylane @ https://github.com/Nicolasgh91/heavylane/archive/refs/heads/main.tar.gz"
+git clone https://github.com/Nicolasgh91/heavylane
+cargo install --locked --path heavylane
 ```
 
-Python 3.11 or later, on Linux or macOS. No dependencies.
+A single binary, on Linux or macOS. You need [Rust](https://rustup.rs) to build it.
 
 ## Use
 
@@ -48,7 +49,7 @@ Paste the output into your `settings.json`. When the agent starts something heav
 
 ## Status
 
-In development, before the first release. Next up: [moving it to Rust](ROADMAP.md).
+In development, before the first release. See the [roadmap](ROADMAP.md) for what is next.
 
 ## Contribute
 

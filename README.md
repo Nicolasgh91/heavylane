@@ -11,10 +11,11 @@ Dos terminales y tres agentes lanzan tests a la vez, y se traba todo. Con Heavyl
 ## Instalar
 
 ```bash
-uv tool install "heavylane @ https://github.com/Nicolasgh91/heavylane/archive/refs/heads/main.tar.gz"
+git clone https://github.com/Nicolasgh91/heavylane
+cargo install --locked --path heavylane
 ```
 
-Python 3.11 o más, en Linux o macOS. Sin dependencias.
+Un solo binario, en Linux o macOS. Para compilarlo hace falta [Rust](https://rustup.rs).
 
 ## Usar
 
@@ -48,7 +49,7 @@ Pegá el resultado en tu `settings.json`. Cuando el agente lance algo pesado, el
 
 ## Estado
 
-En desarrollo, antes de la primera versión. Lo que sigue: [pasarla a Rust](ROADMAP.md).
+En desarrollo, antes de la primera versión. Lo que sigue está en el [roadmap](ROADMAP.md).
 
 ## Contribuir
 

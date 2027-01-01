@@ -1,1 +1,0 @@
-"""Estado en disco."""

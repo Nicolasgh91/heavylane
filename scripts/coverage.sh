@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cobertura de líneas de la cola en Rust. Falla si baja de 90 %.
+# Cobertura de líneas. Falla si baja de 90 %.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rustup component add llvm-tools >/dev/null 2>&1
@@ -19,7 +19,7 @@ for line in sys.stdin:
 cargo test --locked
 cargo build --locked --examples
 cargo build --locked --features fault-injection --target-dir "$destino/fault"
-scripts/contract-rust.sh "$destino/debug/heavylane" "$destino/fault/debug/heavylane" "$destino/debug/examples/formats"
+scripts/contract.sh "$destino/debug/heavylane" "$destino/fault/debug/heavylane" "$destino/debug/examples/formats"
 
 find "$destino/perfiles" -name '*.profraw' > "$destino/lista"
 "$herramientas/llvm-profdata" merge --sparse --failure-mode=all --input-files="$destino/lista" -o "$destino/total.profdata"

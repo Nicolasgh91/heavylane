@@ -1,4 +1,4 @@
-"""Herramientas de los tests que prueban el binario de Rust desde afuera."""
+"""Herramientas de los tests que prueban el binario desde afuera."""
 
 from __future__ import annotations
 
@@ -17,8 +17,6 @@ from typing import Any
 BIN = os.environ["HEAVYLANE_BIN"]
 # El mismo programa, compilado para poder morir en un punto elegido.
 FAULT_BIN = os.environ["HEAVYLANE_FAULT_BIN"]
-# La versión en Python, para las pruebas que usan las dos a la vez.
-SOURCE = Path(__file__).parents[2] / "src"
 
 
 def environment(home: str) -> dict[str, str]:
@@ -26,7 +24,6 @@ def environment(home: str) -> dict[str, str]:
     env.pop("HEAVYLANE_JOB_ID", None)
     env["HEAVYLANE_STATE_DIR"] = str(Path(home) / "state")
     env["HOME"] = home
-    env["PYTHONPATH"] = str(SOURCE)
     return env
 
 
@@ -37,10 +34,6 @@ def start(
     options.setdefault("stderr", subprocess.PIPE)
     options.setdefault("env", environment(home))
     return subprocess.Popen([program, *args], text=True, **options)
-
-
-def start_python(args: list[str], home: str) -> subprocess.Popen[str]:
-    return start(["-m", "heavylane", *args], home, program=sys.executable)
 
 
 def call(args: list[str], home: str) -> subprocess.CompletedProcess[str]:

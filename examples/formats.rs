@@ -1,5 +1,5 @@
 //! Muestra cómo lee Heavylane cada formato y cada comando. Lo usan los tests de
-//! `tests/contract` para comparar contra Python.
+//! `tests/contract`.
 //!
 //! Cada línea de entrada es `<formato> <datos en hexadecimal>`.
 

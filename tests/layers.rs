@@ -109,8 +109,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("lista").flatten() {
         let path = entry.path();
-        // La versión en Python vive en src/heavylane hasta que se saque.
-        if path.is_dir() && !path.ends_with("src/heavylane") {
+        if path.is_dir() {
             sources(&path, found);
         } else if path.extension().is_some_and(|extension| extension == "rs") {
             found.push(path);

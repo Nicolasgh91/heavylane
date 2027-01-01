@@ -1,149 +1,45 @@
-"""`classify` y el hook de Claude Code: contra la versión en Python y desde afuera."""
+"""`classify` y el hook de Claude Code, desde afuera."""
 
 from __future__ import annotations
 
 import json
 import os
-import random
 import subprocess
-import sys
 import time
 import unittest
 from pathlib import Path
 from typing import Any
 
-from support import BIN, SOURCE, call, environment, events, queue, write_config
-
-sys.path.insert(0, str(SOURCE))
-
-from heavylane.classify.classifier import Classification, classify, suggest  # noqa: E402
-from heavylane.classify.lexer import Segment, parse  # noqa: E402
-from heavylane.integrations.claude_code.permissions import command_is_restricted  # noqa: E402
+from support import BIN, call, environment, events, queue, write_config
 
 FORMATS = os.environ["HEAVYLANE_FORMATS_BIN"]
-SEED = 20270101
-CASES = 30_000
-
-WORDS = [
-    *[
-        "pytest",
-        "make",
-        "test",
-        "build",
-        "npm",
-        "run",
-        "cargo",
-        "ls",
-        "git",
-        "push",
-        "echo",
-        "jest",
-    ],
-    *[
-        "timeout",
-        "300",
-        "-k",
-        "5",
-        "nice",
-        "-n",
-        "env",
-        "-u",
-        "FOO",
-        "A=1",
-        "nohup",
-        "time",
-        "command",
-    ],
-    *[
-        "uv",
-        "poetry",
-        "npx",
-        "--yes",
-        "python3",
-        "-m",
-        "/usr/bin/pytest",
-        "xargs",
-        "stdbuf",
-        "-o",
-        "-v",
-    ],
-    *["bash -c 'pytest -q'", "sh -c 'ls; make test'", 'bash -c "echo $(pytest)"', "bash", "-c"],
-    *[
-        "$(pytest)",
-        "$(ls)",
-        '"$(make test)"',
-        "(pytest)",
-        "(ls)",
-        "> out",
-        "2>&1",
-        "< in",
-        "'a b'",
-        '"c d"',
-    ],
-]
-JOINERS = [" ", " ", " ", " ", " ", " ", " && ", "; ", " | ", " || ", "\n", " & ", "  "]
-NOISE = [*"'\"`$()<>|&;\\= \t\nñ-", "$(", "<<", ";;", "|&"]
-RULES = [
-    *["Bash(pytest *)", "Bash(git push:*)", "Bash(ls)", "Bash(make * test)", "Bash(npm *)", "Edit"],
-    *["Bash(* push)", "Bash(echo)", "Bash(cargo*)", "Bash(git)", "Read(x)", "Bash(*a*b*)"],
-]
 
 
-def command(rng: random.Random) -> str:
-    text = rng.choice(WORDS)
-    for _ in range(rng.randint(0, 7)):
-        text += rng.choice(JOINERS) + rng.choice(WORDS)
-    for _ in range(rng.choice([0, 0, 0, 1, 2])):
-        at = rng.randint(0, len(text))
-        text = text[:at] + rng.choice(NOISE) + text[at + rng.choice([0, 1]) :]
-    return text
+class RecordedTests(unittest.TestCase):
+    """Dos mil comandos al azar, con lo que respondía la versión en Python."""
 
+    recorded = json.loads(Path(__file__).with_name("commands.json").read_text(encoding="utf-8"))
 
-def probe(name: str, inputs: list[str]) -> list[Any]:
-    lines = "\n".join(f"{name} {text.encode().hex()}" for text in inputs)
-    done = subprocess.run([FORMATS], input=lines, capture_output=True, text=True, check=True)
-    return [json.loads(line) for line in done.stdout.splitlines()]
+    def _probe(self, name: str, inputs: list[str]) -> list[Any]:
+        lines = "\n".join(f"{name} {text.encode().hex()}" for text in inputs)
+        done = subprocess.run([FORMATS], input=lines, capture_output=True, text=True, check=True)
+        return [json.loads(line) for line in done.stdout.splitlines()]
 
-
-def levels(segments: tuple[Segment, ...]) -> int:
-    return max((1 + levels(segment.inner) for segment in segments), default=0)
-
-
-def describe(text: str, found: Classification) -> list[Any]:
-    wanted = suggest(text, found, "10m") if found.verdict == "heavy" else ""
-    return [found.verdict, found.rule_id, found.nested and found.verdict == "heavy", wanted]
-
-
-class SameAsPythonTests(unittest.TestCase):
     def test_classify(self) -> None:
-        rng = random.Random(SEED)
-        texts = [command(rng) for _ in range(CASES)]
-        seen: dict[str, int] = {}
-        for text, ours in zip(texts, probe("classify", texts), strict=True):
-            # Python solo mira un nivel adentro de otro comando. Rust los mira todos.
-            if levels(parse(text).segments) > 2:
-                continue
-            theirs = describe(text, classify(text))
-            self.assertEqual(ours, theirs, repr(text))
-            seen[theirs[0]] = seen.get(theirs[0], 0) + 1
-        for verdict in ("safe", "heavy", "unknown"):
-            self.assertGreater(seen[verdict], CASES // 50, seen)
+        cases = self.recorded["classify"]
+        self.assertEqual(len(cases), 1000)
+        found = self._probe("classify", [text for text, _ in cases])
+        for (text, expected), ours in zip(cases, found, strict=True):
+            self.assertEqual(ours, expected, repr(text))
 
     def test_restricted(self) -> None:
-        rng = random.Random(SEED)
-        cases = [(command(rng), rng.sample(RULES, rng.randint(0, 4))) for _ in range(CASES)]
-        inputs = [json.dumps({"command": text, "rules": rules}) for text, rules in cases]
-        seen = {True: 0, False: 0}
-        for (text, rules), ours in zip(cases, probe("restricted", inputs), strict=True):
-            theirs = command_is_restricted(text, tuple(rules))
-            self.assertEqual(ours, theirs, f"{text!r} {rules}")
-            seen[theirs] += 1
-        self.assertGreater(min(seen.values()), CASES // 50, seen)
-
-    def test_factory_rules_are_the_same_file(self) -> None:
-        name = Path("classify") / "default_rules.toml"
-        ours = (SOURCE / name).read_bytes()
-        self.assertEqual(ours, (SOURCE / "heavylane" / name).read_bytes())
+        cases = self.recorded["restricted"]
+        self.assertEqual(len(cases), 1000)
+        inputs = [json.dumps({"command": text, "rules": rules}) for text, rules, _ in cases]
+        for (text, rules, expected), ours in zip(
+            cases, self._probe("restricted", inputs), strict=True
+        ):
+            self.assertEqual(ours, expected, f"{text!r} {rules}")
 
 
 class HookTests(unittest.TestCase):

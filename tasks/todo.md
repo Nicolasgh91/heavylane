@@ -17,7 +17,7 @@ Mismos comandos, mismos archivos, misma configuración. Cambia el lenguaje.
 ## 2. El hook
 
 - [x] T-14 Detección de comandos y hook de Claude Code
-- [ ] T-15 Sacar la versión en Python
+- [x] T-15 Sacar la versión en Python
 
 ## Reglas
 

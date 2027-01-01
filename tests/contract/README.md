@@ -1,20 +1,20 @@
 # Tests de contrato
 
-Prueban el binario de Rust desde afuera. Se corren con `scripts/ci-rust.sh`.
+Prueban el binario desde afuera. Se corren con `scripts/ci.sh`.
 
-- `existing.py`: los tests de integración de la versión en Python, **sin tocarlos**, contra Rust.
-- `test_order.py`: cien procesos, y Python y Rust en la misma cola.
+- `existing.py`: los tests de integración que vienen de la versión en Python, **sin tocarlos**.
+- `test_order.py`: cien procesos en orden.
 - `test_recovery.py`: cortes en cada punto, señales, huérfanos y archivos dañados.
 - `test_stress.py`: cuarenta procesos con fallas al azar.
 - `test_commands.py`: comandos, historial y argumentos.
 - `test_formats.py`: JSON, TOML y SHA-256 contra los de Python.
-- `test_hook.py`: `classify` y el hook, contra Python y desde afuera.
+- `test_hook.py`: `classify` y el hook. `commands.json` tiene dos mil comandos con lo que respondía la versión en Python.
 
 ## De Python a Rust
 
-Dónde quedó cada test interno de la cola.
+Dónde quedó cada test de la versión en Python, que se sacó el 01/01/2027.
 
-| Test de Python | En Rust |
+| Test de Python | Ahora |
 | --- | --- |
 | `test_admission` (2) y `test_branches.AdmissionBranches` (2) | `src/core/admission.rs` |
 | `test_branches`: enlaces, permisos, tamaño, borrar lo que no está (3) | `src/storage/securefs.rs` |

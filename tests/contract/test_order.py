@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import re
-import subprocess
 import unittest
-from collections.abc import Callable
 from pathlib import Path
 
-from support import queue, start, start_python, write_config
+from support import queue, start, write_config
 
 JOB = 'echo "start $1" >> "$0"; sleep 0.02; echo "end $1" >> "$0"'
 
@@ -17,20 +15,15 @@ class OrderTests(unittest.TestCase):
     def test_a_hundred_processes(self) -> None:
         for slots in (1, 2, 4):
             with self.subTest(slots=slots):
-                self._run(100, slots, lambda _: start)
+                self._run(100, slots)
 
-    def test_python_and_rust_share_one_queue(self) -> None:
-        self._run(40, 1, lambda index: start_python if index % 2 else start)
-
-    def _run(
-        self, count: int, slots: int, client: Callable[[int], Callable[..., subprocess.Popen[str]]]
-    ) -> None:
+    def _run(self, count: int, slots: int) -> None:
         with queue() as (home, running):
             write_config(home, f'[scheduler]\nslots = {slots}\npoll_interval = "50ms"\n')
             log = Path(home) / "order.log"
             for index in range(count):
                 args = ["run", "--", "sh", "-c", JOB, str(log), str(index)]
-                running.append(client(index)(args, home))
+                running.append(start(args, home))
             seqs = {}
             for index, process in enumerate(running):
                 _, err = process.communicate(timeout=100)

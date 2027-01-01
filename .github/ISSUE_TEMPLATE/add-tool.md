@@ -13,5 +13,5 @@ heavylane classify -- 'comando'
 
 ## Checklist
 
-- [ ] Bloque en `src/heavylane/classify/default_rules.toml`
+- [ ] Bloque en `src/classify/default_rules.toml`
 - [ ] Fila en `tests/classifier/cases.json`
