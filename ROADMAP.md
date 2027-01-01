@@ -1,25 +1,17 @@
 # Roadmap
 
-## Hecho
+| | Qué |
+| --- | --- |
+| ✅ | Fila, `run`, `status`, `cancel` y configuración |
+| ✅ | Detección de comandos pesados y hook de Claude Code |
+| 🔨 | Pasar a Rust: un solo binario, mismos comandos ([tareas](tasks/todo.md)) |
+| ⏳ | Medición de memoria y estadísticas |
+| ⏳ | v0.1.0 |
 
-- Cola local, `run`, `status`, `cancel`, config, señales, timeout, huérfanos.
-- Clasificador, `heavylane classify` y hook de Claude Code.
+## Para tu primer PR
 
-## Siguiente
+- Sumar las reglas de `bun`, `pnpm` o `dotnet`.
+- Integrar Codex CLI.
+- Medir memoria en macOS.
 
-- Migración a Rust, con el mismo contrato. Las tareas están en [tasks/todo.md](tasks/todo.md).
-- Medición de memoria, rotación del historial y `stats`.
-- Lexer profundo, matriz de recovery y compatibilidad de plataforma.
-- v0.1.0.
-
-## Good first issues
-
-Estas tareas están pensadas para un primer PR. No hace falta tocar el scheduler.
-
-1. Reglas de fábrica para `bun`.
-2. Reglas de fábrica para `pnpm`.
-3. Reglas de fábrica para `dotnet`.
-4. Integración con Codex CLI.
-5. Medición de memoria en macOS.
-
-Cada regla nueva suma un bloque en `src/heavylane/classify/default_rules.toml` y una fila en `tests/classifier/cases.json`.
+Una regla es un bloque en [`default_rules.toml`](src/heavylane/classify/default_rules.toml) y una fila en [`cases.json`](tests/classifier/cases.json).

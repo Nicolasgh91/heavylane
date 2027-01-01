@@ -112,6 +112,17 @@ Estados persistidos en el ticket: `waiting`, `admitted`, `running`.
 
 `orphaned` se deriva al observar: el `.lock` está libre, el grupo sigue vivo y el boot es el mismo.
 
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: run
+  waiting --> admitted: es el primero y hay lugar
+  waiting --> [*]: abandoned (75) o cancelled (143)
+  admitted --> running: arranca el comando
+  running --> [*]: completed, failed, timeout o cancelled
+  running --> orphaned: murió su supervisor
+  orphaned --> [*]: lo limpia el primero de la cola
+```
+
 Los estados terminales (`completed`, `failed`, `abandoned`, `cancelled`, `terminated`) viven solo en el historial. Al cerrar, el ticket se borra. `terminating` no se persiste: lo sostiene `term_sent_at` en el ticket huérfano, un reloj monotónico del mismo boot, para que TERM y después KILL sobrevivan a un cambio del primer waiter.
 
 `waiting → admitted → running`, y de ahí el ticket desaparece al cerrar.
