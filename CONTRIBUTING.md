@@ -3,17 +3,10 @@
 ## Correr todo en 5 minutos
 
 ```bash
-python -m pip install -e ".[dev]"
 bash scripts/ci.sh
 ```
 
-La versión en Rust se controla con:
-
-```bash
-bash scripts/ci-rust.sh
-```
-
-Hace falta Python ≥ 3.11. El runtime no tiene dependencias fuera de la biblioteca estándar.
+Hace falta [Rust](https://rustup.rs) y, para los tests, Python 3.11 a 3.14. La única dependencia es `libc`.
 
 Para probar una regla nueva:
 
@@ -23,7 +16,7 @@ heavylane classify -- 'tu comando'
 
 ## Primer PR
 
-El camino más corto es agregar una herramienta pesada: un bloque en `src/heavylane/classify/default_rules.toml` y una fila en `tests/classifier/cases.json`. No hace falta entender el scheduler.
+El camino más corto es agregar una herramienta pesada: un bloque en `src/classify/default_rules.toml` y una fila en `tests/classifier/cases.json`. No hace falta entender el scheduler.
 
 ## DCO
 

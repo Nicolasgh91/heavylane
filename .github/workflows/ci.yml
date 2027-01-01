@@ -10,25 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  changes:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # En un repo privado, sin esto no puede ver qué archivos cambió el PR.
-      pull-requests: read
-    outputs:
-      platform: ${{ steps.filter.outputs.platform }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        with:
-          filters: |
-            platform:
-              - "src/heavylane/system/**"
-              - "src/heavylane/execution/**"
-
   gitleaks:
     runs-on: ubuntu-latest
     steps:
@@ -37,7 +18,7 @@ jobs:
           fetch-depth: 0
       - run: bash scripts/gitleaks.sh
 
-  rust:
+  linux:
     strategy:
       fail-fast: false
       matrix:
@@ -48,10 +29,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: bash scripts/ci-rust.sh
+      - run: bash scripts/ci.sh
 
   # Solo con el repo público: en uno privado, los minutos de macOS cuestan más.
-  rust-macos:
+  macos:
     if: github.event.repository.visibility == 'public'
     runs-on: macos-latest
     steps:
@@ -59,60 +40,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: bash scripts/ci-rust.sh
+      - run: bash scripts/ci.sh
 
-  rust-coverage:
+  coverage:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: bash scripts/coverage-rust.sh
-
-  linux:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - run: bash scripts/ci.sh
-
-  # Mientras el repo sea privado, macOS corre en tags (matriz completa) y en
-  # PRs que tocan system/ o execution/ (solo 3.13). Cuando el repo sea público,
-  # la condición de abajo deja macOS en cada PR, con la matriz completa.
-  macos:
-    if: github.event.repository.visibility == 'public' || startsWith(github.ref, 'refs/tags/')
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - run: bash scripts/ci.sh
-
-  macos-platform:
-    needs: changes
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.repository.visibility != 'public' &&
-      needs.changes.outputs.platform == 'true'
-    runs-on: macos-latest
-    strategy:
-      matrix:
-        python: ["3.13"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - run: bash scripts/ci.sh
+      - run: bash scripts/coverage.sh

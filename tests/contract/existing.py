@@ -1,6 +1,6 @@
-"""Corre contra Rust los tests de integración de la versión en Python, sin tocarlos.
+"""Corre los tests de integración que vienen de la versión en Python, sin tocarlos.
 
-El puente hace que `python -m heavylane` sea el binario de Rust.
+El puente hace que `python -m heavylane` sea el binario.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def flatten(suite: unittest.TestSuite) -> list[unittest.TestCase]:
 
 
 def main() -> int:
-    names = ["integration.test_run", "integration.test_reliable"]
+    names = ["integration.test_run", "integration.test_reliable", "integration.test_classify"]
     every = flatten(unittest.defaultTestLoader.loadTestsFromNames(names))
     chosen = [test for test in every if not test.id().endswith(REPLACED)]
     if len(chosen) != len(every) - 1:

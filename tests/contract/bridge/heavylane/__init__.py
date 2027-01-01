@@ -1,1 +1,1 @@
-"""Puente: deja que los tests de la versión en Python prueben la de Rust."""
+"""Puente: `python -m heavylane` es el binario de `HEAVYLANE_BIN`."""

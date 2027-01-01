@@ -6,9 +6,16 @@ use std::path::{Path, PathBuf};
 
 const ALLOWED: &[(&str, &[&str])] = &[
     ("checkpoint", &["system::sys"]),
+    ("classify", &[]),
+    ("classify::classifier", &["classify", "classify::lexer", "classify::rules"]),
+    ("classify::lexer", &[]),
+    ("classify::rules", &["config", "encoding::toml", "error"]),
     (
         "cli",
         &[
+            "classify",
+            "classify::classifier",
+            "classify::rules",
             "config",
             "core::model",
             "core::scheduler",
@@ -18,6 +25,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "execution::bootstrap",
             "execution::signals",
             "execution::supervisor",
+            "integrations::claude_code::adapter",
             "storage::history",
             "storage::securefs",
             "storage::tickets",
@@ -66,6 +74,26 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "system::sys",
         ],
     ),
+    ("integrations", &[]),
+    ("integrations::claude_code", &[]),
+    (
+        "integrations::claude_code::adapter",
+        &[
+            "classify::classifier",
+            "classify::rules",
+            "config",
+            "core::model",
+            "encoding::json",
+            "error",
+            "integrations::claude_code::permissions",
+            "storage::history",
+            "storage::securefs",
+        ],
+    ),
+    (
+        "integrations::claude_code::permissions",
+        &["classify", "classify::classifier", "classify::lexer", "encoding::json"],
+    ),
     ("lib", &[]),
     ("main", &["cli"]),
     ("storage", &[]),
@@ -81,8 +109,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("lista").flatten() {
         let path = entry.path();
-        // La versión en Python vive en src/heavylane hasta que se saque.
-        if path.is_dir() && !path.ends_with("src/heavylane") {
+        if path.is_dir() {
             sources(&path, found);
         } else if path.extension().is_some_and(|extension| extension == "rs") {
             found.push(path);
