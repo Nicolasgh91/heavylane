@@ -6,7 +6,6 @@
 use std::io;
 
 use crate::core::model::Identity;
-use crate::encoding::sha256;
 use crate::system::sys;
 
 /// El entorno del comando lleva acá el token de su trabajo.
@@ -84,6 +83,7 @@ pub fn group_is_ours(leader: &Identity, proof: Proof<'_>) -> bool {
 /// El grupo pudo vaciarse y su número pasar a otro, que también perdió al líder.
 #[cfg(target_os = "linux")]
 fn group_has_token(pgid: i32, hash: &str) -> bool {
+    use crate::encoding::sha256;
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return false;
     };
@@ -140,11 +140,9 @@ pub fn signal_owner(owner: &Identity, signum: i32) -> bool {
 mod tests {
     use super::{Proof, group_alive, group_is_ours, identity, signal_group, signal_owner};
     use crate::core::model::Identity;
-    use crate::encoding::sha256;
     use crate::system::sys;
-    use std::io::{BufRead, BufReader};
     use std::os::unix::process::CommandExt;
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Child, Command};
 
     fn sleeper(token: Option<&str>) -> (Child, Identity) {
         let mut command = Command::new("sleep");
@@ -174,25 +172,24 @@ mod tests {
     }
 
     /// Un grupo que perdió a su líder y conserva un nieto.
-    fn leaderless(token: &str) -> (Identity, i32) {
+    #[cfg(target_os = "linux")]
+    fn leaderless(token: &str) -> Identity {
         let mut child = Command::new("sh")
-            .args(["-c", "sleep 30 >/dev/null & echo $!"])
+            .args(["-c", "sleep 30 &"])
             .process_group(0)
             .env(super::TOKEN_VARIABLE, token)
-            .stdout(Stdio::piped())
             .spawn()
             .expect("sh");
         let id = identity(child.id().cast_signed()).expect("identidad");
-        let mut line = String::new();
-        BufReader::new(child.stdout.take().expect("salida")).read_line(&mut line).expect("pid");
         child.wait().expect("termina el líder");
-        (id, line.trim().parse().expect("número"))
+        id
     }
 
     #[test]
     #[cfg(target_os = "linux")]
     fn a_group_without_leader_needs_the_token() {
-        let (leader, _) = leaderless("el-token");
+        use crate::encoding::sha256;
+        let leader = leaderless("el-token");
         assert!(group_alive(leader.pid));
         assert!(!signal_group(&leader, Proof::Token(&sha256::hex(b"otro")), sys::SIGKILL));
         assert!(group_alive(leader.pid));
