@@ -26,6 +26,7 @@ class Job:
 
 
 _FORWARD: dict[str, int | None] = {"signum": None}
+_PREVIOUS: dict[int, object] = {}
 
 
 def spawn(argv: list[str], env: dict[str, str], token: str) -> Job:
@@ -146,12 +147,16 @@ def _install_forward(job: Job) -> None:
         )
 
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        _PREVIOUS[signum] = signal.getsignal(signum)
         signal.signal(signum, handle)
 
 
 def _restore_forward() -> None:
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(signum, signal.SIG_DFL)
+        previous = _PREVIOUS.get(signum, signal.SIG_DFL)
+        if previous is None:
+            previous = signal.SIG_DFL
+        signal.signal(signum, previous)  # type: ignore[arg-type]
 
 
 def _stop_group(job: Job, grace: float) -> None:

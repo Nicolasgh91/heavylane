@@ -154,7 +154,7 @@ Anidado: `HEAVYLANE_JOB_ID` lleva un token aleatorio de al menos 128 bits. El ti
 
 El trabajo hereda el entorno más `HEAVYLANE_JOB_ID`, y stdin, stdout y stderr sin tocar. Todo mensaje de Heavylane va a stderr. La línea final es `heavylane: outcome=<outcome> seq=<n>`.
 
-`SIGINT`, `SIGTERM` y `SIGHUP` se reenvían. Al terminar se mata lo que quedó en el grupo. Los errores de exec viajan por un pipe `CLOEXEC`. El reloj es monotónico y el límite cuenta desde que el comando arranca.
+`SIGINT`, `SIGTERM` y `SIGHUP` se reenvían. Al terminar el wait se restauran los handlers que había antes y se mata lo que quedó en el grupo. Antes de salir, la CLI ignora esas señales hasta que el proceso termina, así un `SIGTERM` tardío no pisa el código de salida. Los errores de exec viajan por un pipe `CLOEXEC`. El reloj es monotónico y el límite cuenta desde que el comando arranca.
 
 Salidas del proceso: la del comando (`completed` / `failed`), 75 `abandoned`, 124 `timeout`, 125 `internal_error` o configuración inválida, 126/127 `launch_error`, 143 `cancelled`, 128+N `signaled`. La distinción autoritativa es `outcome`, porque el comando puede devolver esos mismos códigos.
 

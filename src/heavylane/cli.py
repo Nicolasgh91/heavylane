@@ -67,6 +67,13 @@ def _run(args: list[str]) -> int:
         sys.stderr.write(f"heavylane: {exc}\n")
         sys.stderr.write("heavylane: outcome=internal_error seq=0\n")
         return 125
+    finally:
+        _ignore_exit_signals()
+
+
+def _ignore_exit_signals() -> None:
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, signal.SIG_IGN)
 
 
 def _run_command(

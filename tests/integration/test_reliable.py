@@ -28,6 +28,27 @@ def _config(tmp: str, text: str) -> None:
     target.chmod(0o600)
 
 
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _wait_until_running(test: unittest.TestCase, tmp: str) -> None:
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        status = _run(["status", "--json"], tmp)
+        jobs = json.loads(status.stdout)["jobs"]
+        if any(job["state"] == "running" for job in jobs):
+            return
+        time.sleep(0.05)
+    test.fail("job did not reach running")
+
+
 def _run(args: list[str], tmp: str, timeout: float = 15) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "heavylane", *args],
@@ -200,12 +221,7 @@ class ReliableTests(unittest.TestCase):
                 stderr=subprocess.PIPE,
             )
             try:
-                deadline = time.monotonic() + 5
-                while time.monotonic() < deadline:
-                    status = _run(["status", "--json"], tmp)
-                    if json.loads(status.stdout)["jobs"]:
-                        break
-                    time.sleep(0.05)
+                _wait_until_running(self, tmp)
                 cancelled = _run(["cancel", "1"], tmp)
                 code = holder.wait(timeout=10)
                 err = holder.stderr.read().decode() if holder.stderr is not None else ""
@@ -215,6 +231,43 @@ class ReliableTests(unittest.TestCase):
                 if holder.stderr is not None:
                     holder.stderr.close()
         self.assertEqual(cancelled.returncode, 0)
+        self.assertEqual(code, 143)
+        self.assertIn("outcome=cancelled", err)
+
+    def test_late_sigterm_after_cancel_keeps_exit_143(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = _env(tmp)
+            holder = subprocess.Popen(
+                [sys.executable, "-m", "heavylane", "run", "--", "sleep", "20"],
+                env=env,
+                stderr=subprocess.PIPE,
+            )
+            sent = False
+            try:
+                _wait_until_running(self, tmp)
+                ticket = next((Path(tmp) / "tickets").glob("*.json"))
+                record = json.loads(ticket.read_text(encoding="utf-8"))
+                child = record["child"]["pid"]
+                record["cancel_requested"] = True
+                ticket.write_text(json.dumps(record), encoding="utf-8")
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and holder.poll() is None:
+                    if not _pid_alive(child):
+                        try:
+                            os.kill(holder.pid, signal.SIGTERM)
+                            sent = True
+                        except ProcessLookupError:
+                            sent = False
+                        break
+                    time.sleep(0.001)
+                code = holder.wait(timeout=10)
+                err = holder.stderr.read().decode() if holder.stderr is not None else ""
+            finally:
+                if holder.poll() is None:
+                    holder.kill()
+                if holder.stderr is not None:
+                    holder.stderr.close()
+        self.assertTrue(sent)
         self.assertEqual(code, 143)
         self.assertIn("outcome=cancelled", err)
 
