@@ -46,7 +46,7 @@ class StressTests(unittest.TestCase):
                 running.append(
                     start(args, home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 )
-            until(lambda: len(events(home)) >= CLIENTS, "llegan a la cola")
+            until(lambda: self._arrived(home) == CLIENTS, "llegan todos a la cola")
             done = dict.fromkeys(("kill", "term", "break", "counter"), 0)
             while any(process.poll() is None for process in running):
                 what = rng.choice(list(done))
@@ -64,6 +64,9 @@ class StressTests(unittest.TestCase):
                 ["ps", "-eo", "pid,args"], check=True, capture_output=True, text=True
             )
             self.assertEqual([line for line in left.stdout.splitlines() if home in line], [])
+
+    def _arrived(self, home: str) -> int:
+        return sum(event["event"] == "job_submitted" for event in events(home))
 
     def _fail(
         self, what: str, rng: random.Random, home: str, running: list[subprocess.Popen[str]]

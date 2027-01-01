@@ -71,6 +71,8 @@ def tickets(home: str) -> Path:
 
 def events(home: str) -> list[dict[str, Any]]:
     path = Path(home) / "state" / "history.jsonl"
+    if not path.exists():
+        return []  # Todavía no pasó nada.
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
