@@ -1,13 +1,13 @@
-# Cambios
+# Changes
 
 ## 0.1.0
 
-La primera versión. Para Linux, x86 y ARM.
+The first release. For Linux, x86 and ARM.
 
-- **Una fila para los comandos pesados:** `heavylane run -- comando` espera su turno y corre. De a uno, o de a los que digas.
-- **Orden de llegada.** Nadie se cuela.
-- **Ver y sacar:** `heavylane status` y `heavylane cancel`.
-- **Topes:** `--max-wait` para no esperar de más y `--timeout` para no correr de más.
-- **Se recupera sola.** Si un proceso muere, la fila sigue y no queda nada suelto.
-- **Hook de Claude Code.** Detecta un comando pesado y le pide al agente que use la fila. Respeta tus reglas de permisos.
-- **No guarda los argumentos** de tus comandos.
+- **A queue for heavy commands:** `heavylane run -- command` waits its turn, then runs. One at a time, or as many as you say.
+- **First come, first served.** Nobody jumps the queue.
+- **See it and change it:** `heavylane status` and `heavylane cancel`.
+- **Limits:** `--max-wait` to stop waiting and `--timeout` to stop running.
+- **Self-healing.** If a process dies, the queue moves on and nothing is left behind.
+- **Claude Code hook.** It spots a heavy command and asks the agent to use the queue. It respects your permission rules.
+- **It never stores the arguments** of your commands.

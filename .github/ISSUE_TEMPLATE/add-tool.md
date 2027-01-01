@@ -1,17 +1,17 @@
 ---
 name: Add support for tool X
-about: Sumar una herramienta pesada a las reglas de fábrica
+about: Add a heavy tool to the built-in rules
 ---
 
-## Herramienta
+## Tool
 
-## Comando de ejemplo
+## Example command
 
 ```bash
-heavylane classify -- 'comando'
+heavylane classify -- 'command'
 ```
 
 ## Checklist
 
-- [ ] Bloque en `src/classify/default_rules.toml`
-- [ ] Fila en `tests/classifier/cases.json`
+- [ ] Block in `src/classify/default_rules.toml`
+- [ ] Row in `tests/classifier/cases.json`

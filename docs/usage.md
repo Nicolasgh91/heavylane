@@ -1,95 +1,97 @@
-# Guía de uso
+# User guide
 
-## Instalar
+[Español](usage.es.md)
+
+## Install
 
 ```bash
 mkdir -p ~/.local/bin
 curl -fsSL https://github.com/Nicolasgh91/heavylane/releases/latest/download/heavylane-$(uname -m)-linux.tar.gz | tar xz -C ~/.local/bin heavylane
 ```
 
-Si después no encuentra `heavylane`, falta `~/.local/bin` en tu `PATH`.
+If `heavylane` is not found afterwards, `~/.local/bin` is missing from your `PATH`.
 
-**Para verificar lo que bajaste**, cada versión trae un archivo `SHA256SUMS`:
+**To verify the download**, every release includes a `SHA256SUMS` file:
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-**Para compilarlo** hace falta [Rust](https://rustup.rs):
+**To build it yourself** you need [Rust](https://rustup.rs):
 
 ```bash
 git clone https://github.com/Nicolasgh91/heavylane
 cargo install --locked --path heavylane
 ```
 
-**Para sacarlo:** borrá `~/.local/bin/heavylane`, `~/.config/heavylane` y `~/.local/state/heavylane`.
+**To remove it:** delete `~/.local/bin/heavylane`, `~/.config/heavylane` and `~/.local/state/heavylane`.
 
-## Correr algo
+## Run something
 
 ```bash
 heavylane run -- pytest -q
 ```
 
-El `--` separa las opciones de Heavylane de tu comando. La salida de tu comando no se toca: lo de Heavylane va a stderr.
+The `--` separates the options of Heavylane from your command. The output of your command is left alone: everything Heavylane says goes to stderr.
 
-| Opción | Para qué |
+| Option | What it is for |
 | --- | --- |
-| `--label texto` | El nombre que se ve en `status` |
-| `--max-wait 10m` | Irse si el turno no llega en ese tiempo |
-| `--timeout 30m` | Cortar el comando si corre más que eso. Cuenta desde que arranca |
-| `--reserve 2GiB` | Cuánta memoria anotar contra el presupuesto de la configuración |
-| `--explain` | Mostrar los topes y no correr nada |
+| `--label text` | The name shown in `status` |
+| `--max-wait 10m` | Give up if the turn does not come in that time |
+| `--timeout 30m` | Stop the command if it runs for longer. It counts from when it starts |
+| `--reserve 2GiB` | Memory to count against the budget in the config |
+| `--explain` | Show the limits and run nothing |
 
-Los tiempos se escriben `90s`, `10m` o `1h30m`.
+Times look like `90s`, `10m` or `1h30m`.
 
-## Cómo terminó
+## How it ended
 
-La última línea en stderr lo dice: `heavylane: outcome=completed seq=7`.
+The last line on stderr says so: `heavylane: outcome=completed seq=7`.
 
-| Código | `outcome` | Qué pasó |
+| Code | `outcome` | What happened |
 | --- | --- | --- |
-| El del comando | `completed` o `failed` | Corrió hasta el final |
-| 75 | `abandoned` | Venció `--max-wait`. El comando no corrió |
-| 124 | `timeout` | Venció `--timeout` |
-| 125 | `internal_error` | Falló Heavylane o la configuración no es válida |
-| 126 o 127 | `launch_error` | El comando no pudo arrancar |
-| 143 | `cancelled` | Lo cancelaron |
-| 128+N | `signaled` | Terminó por la señal N |
+| That of the command | `completed` or `failed` | It ran to the end |
+| 75 | `abandoned` | `--max-wait` expired. The command did not run |
+| 124 | `timeout` | `--timeout` expired |
+| 125 | `internal_error` | Heavylane failed, or the config is not valid |
+| 126 or 127 | `launch_error` | The command could not start |
+| 143 | `cancelled` | Someone cancelled it |
+| 128+N | `signaled` | Ended by signal N |
 
-Tu comando puede devolver esos mismos números. Ante la duda, mirá `outcome`.
+Your command can return those same numbers. When in doubt, look at `outcome`.
 
-## Ver la fila
+## See the queue
 
 ```bash
-heavylane status          # para leer
-heavylane status --json   # para un script
-heavylane cancel 7        # saca al 7, o lo corta si está corriendo
-heavylane inside          # 0 si ya estás adentro de un turno, 1 si no
+heavylane status          # for people
+heavylane status --json   # for scripts
+heavylane cancel 7        # takes 7 out, or stops it if it is running
+heavylane inside          # 0 if you already have a turn, 1 if not
 ```
 
-Un `heavylane run` adentro de otro no vuelve a hacer la fila.
+A `heavylane run` inside another one does not queue again.
 
-## Configurar
+## Configure
 
-`~/.config/heavylane/config.toml`. Si no existe, valen estos valores:
+`~/.config/heavylane/config.toml`. Without that file, these are the values:
 
 ```toml
 version = 1
 
 [scheduler]
-slots = 1               # cuántos a la vez, de 1 a 64
-poll_interval = "200ms" # cada cuánto mira si le toca
+slots = 1               # how many at a time, from 1 to 64
+poll_interval = "200ms" # how often it checks for its turn
 
 [limits]
 timeout = "30m"
-grace = "10s"           # cuánto espera antes de cortar por la fuerza
+grace = "10s"           # how long it waits before stopping by force
 
 [hook]
-unknown = "allow"       # ante un comando que no entiende: allow, ask o deny
-max_wait = "10m"        # el --max-wait que le sugiere al agente
+unknown = "allow"       # for a command it does not understand: allow, ask or deny
+max_wait = "10m"        # the --max-wait it suggests to the agent
 ```
 
-Para sumar un comando pesado tuyo:
+To add a heavy command of your own:
 
 ```toml
 [[hook.heavy]]
@@ -100,30 +102,30 @@ command = "gcloud"
 any_arg = "deploy"
 ```
 
-Una clave mal escrita es un error, no se ignora. `heavylane classify -- terraform apply` te dice cómo lo toma.
+A misspelled key is an error, never ignored. `heavylane classify -- terraform apply` tells you how it takes a command.
 
-Hay también una sección `[memory]`. Por ahora solo funciona `budget`, junto con `--reserve`: Heavylane todavía no mide la memoria.
+There is also a `[memory]` section. For now only `budget` works, together with `--reserve`: Heavylane does not measure memory yet.
 
-## Con Claude Code
+## With Claude Code
 
 ```bash
 heavylane hook claude-code --print-config
 ```
 
-Pegá el resultado en `~/.claude/settings.json`. Si ahí ya tenés `hooks`, sumá solo el bloque de adentro.
+Paste the output into `~/.claude/settings.json`. If you already have `hooks` there, add only the inner block.
 
-Cuando el agente lanza algo pesado, el hook lo frena y le da el comando con el prefijo puesto. El agente lo relanza en segundo plano y sigue con otra cosa hasta que termina.
+When the agent starts something heavy, the hook stops it and gives it the command with the prefix in place. The agent runs that in the background and goes on with something else until it ends.
 
-- Si el hook no actúa, probá con la ruta completa del programa en `"command"`.
-- No pongas `Bash(heavylane run *)` entre lo permitido: dejaría pasar cualquier comando envuelto.
+- If the hook does nothing, try the full path of the program in `"command"`.
+- Do not put `Bash(heavylane run *)` among the allowed rules: it would let any wrapped command through.
 
-## Qué guarda
+## What it stores
 
-En `~/.local/state/heavylane`: los turnos en curso y un historial con la hora, el número, la etiqueta y cómo terminó cada uno. Nunca los argumentos. El historial se recorta solo: no pasa de 20 MB.
+In `~/.local/state/heavylane`: the current turns, and a history with the time, number, label and outcome of each one. Never the arguments. The history trims itself: it stays under 20 MB.
 
-## Hasta dónde llega
+## Limits
 
-- Ordena cuántos comandos corren. No limita cuánta CPU ni memoria usan.
-- Un comando que pide una contraseña por la terminal no anda.
-- Un proceso que se separa de su grupo, con `setsid` o con `timeout` sin `--foreground`, puede quedar vivo después de un corte.
-- No es una barrera de seguridad.
+- It orders how many commands run. It does not limit how much CPU or memory they use.
+- A command that asks for a password on the terminal does not work.
+- A process that leaves its group, with `setsid` or with `timeout` without `--foreground`, can outlive a stop.
+- It is not a security barrier.

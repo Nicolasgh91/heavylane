@@ -1,19 +1,19 @@
 # Roadmap
 
-| | Qué |
+| | What |
 | --- | --- |
-| ✅ | Fila, `run`, `status`, `cancel` y configuración |
-| ✅ | Detección de comandos pesados y hook de Claude Code |
-| ✅ | Un solo binario, en Rust |
-| ✅ | v0.1.0 para Linux |
+| ✅ | Queue, `run`, `status`, `cancel` and config |
+| ✅ | Heavy command detection and Claude Code hook |
+| ✅ | A single binary, in Rust |
+| ✅ | v0.1.0 for Linux |
 | ⏳ | macOS |
-| ⏳ | v0.2.0: perfiles por comando, con su tope, su prioridad de procesador y la limpieza de contenedores |
-| ⏳ | v0.2.0: `heavylane stats`, con esperas, duración, CPU y memoria |
+| ⏳ | v0.2.0: profiles per command, with their time limit, CPU priority and container cleanup |
+| ⏳ | v0.2.0: `heavylane stats`, with waits, durations, CPU and memory |
 
-## Para tu primer PR
+## For your first PR
 
-- Sumar las reglas de `bun`, `pnpm` o `dotnet`.
-- Integrar Codex CLI.
-- Medir memoria en macOS.
+- Add the rules for `bun`, `pnpm` or `dotnet`.
+- Integrate Codex CLI.
+- Measure memory on macOS.
 
-Una regla es un bloque en [`default_rules.toml`](src/classify/default_rules.toml) y una fila en [`cases.json`](tests/classifier/cases.json).
+A rule is a block in [`default_rules.toml`](src/classify/default_rules.toml) and a row in [`cases.json`](tests/classifier/cases.json).

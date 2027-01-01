@@ -2,7 +2,7 @@
 
 Heavylane es una cola local, sin daemon, para que los comandos pesados corran de a N. El estado vive en disco y los locks son del kernel. Cada `heavylane run` es un proceso que entra a la cola, espera su turno y supervisa a su hijo.
 
-Cómo se usa está en la [guía](usage.md). Esto es cómo funciona por dentro. Sin archivo de configuración, la CLI usa un slot, sondeo de 200 ms, timeout de 30 min y gracia de 10 s.
+Cómo se usa está en la [guía](usage.es.md). Esto es cómo funciona por dentro. Sin archivo de configuración, la CLI usa un slot, sondeo de 200 ms, timeout de 30 min y gracia de 10 s.
 
 ## Módulos
 
