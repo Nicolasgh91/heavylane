@@ -19,6 +19,7 @@ from support import (
     queue,
     start,
     start_python,
+    state,
     states,
     stubborn,
     tickets,
@@ -43,12 +44,35 @@ class CrashTests(unittest.TestCase):
                 done = call(["run", "--", "true"], home)
                 self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_a_cut_between_admission_and_start_runs_nothing(self) -> None:
+        for point in ("admitted", "spawned"):
+            for how, outcome in (("term", "signaled"), ("cancel", "cancelled")):
+                with self.subTest(point=point, how=how), queue() as (home, running):
+                    env = environment(home) | {"HEAVYLANE_PAUSE": point}
+                    marker = Path(home) / "ran"
+                    args = ["run", "--", "touch", str(marker)]
+                    running.append(start(args, home, program=FAULT_BIN, env=env))
+                    paused = running[0]
+                    until(lambda paused=paused: state(paused.pid) == "T", "se congela")
+                    if how == "term":
+                        paused.terminate()
+                    else:
+                        self.assertEqual(call(["cancel", "1"], home).returncode, 0)
+                    paused.send_signal(signal.SIGCONT)
+                    _, err = paused.communicate(timeout=10)
+                    self.assertEqual(paused.returncode, 143, err)
+                    self.assertIn(f"outcome={outcome}", err)
+                    self.assertFalse(marker.exists(), "el comando corrió igual")
+                    self.assertEqual(jobs(home), [])
+
     def test_the_normal_binary_has_no_faults(self) -> None:
         with queue() as (home, running):
             env = environment(home) | {"HEAVYLANE_FAULT": "ticket_created"}
             running.append(start(["run", "--", "true"], home, env=env))
             self.assertEqual(running[0].wait(timeout=20), 0)
-            self.assertNotIn(b"HEAVYLANE_FAULT", Path(BIN).read_bytes())
+            code = Path(BIN).read_bytes()
+            for name in (b"HEAVYLANE_FAULT", b"HEAVYLANE_PAUSE"):
+                self.assertNotIn(name, code)
 
 
 class SignalTests(unittest.TestCase):
@@ -168,6 +192,27 @@ class QueueRecoveryTests(unittest.TestCase):
             (job,) = jobs(home)
             self.assertEqual((job["confirmed"], job["observed"]), ("free", "orphaned"))
             self.assertTrue(all(alive(pid) for pid in family))
+
+    def test_cancel_reaches_an_orphan(self) -> None:
+        with queue() as (home, running):
+            running.append(start(["run", "--", "sleep", "60"], home))
+            until_state(home, 1, "running")
+            running[0].kill()
+            running[0].wait(timeout=5)
+            self.assertEqual(jobs(home)[0]["observed"], "orphaned")
+            self.assertEqual(call(["cancel", "1"], home).returncode, 0)
+            until(lambda: jobs(home) == [], "el huérfano termina")
+
+    def test_losing_the_own_ticket_is_an_error_not_a_hang(self) -> None:
+        with queue() as (home, running):
+            running.append(start(["run", "--", "sleep", "1"], home))
+            until_state(home, 1, "running")
+            running.append(start(["run", "--", "true"], home))
+            until_state(home, 2, "waiting")
+            (tickets(home) / "2.lock").unlink()
+            _, err = running[1].communicate(timeout=10)
+            self.assertEqual(running[1].returncode, 125)
+            self.assertIn("the ticket is gone", err)
 
     def test_a_broken_ticket_does_not_block_the_queue(self) -> None:
         for broken in ("", "{", "[]", '{"state":"???"}', "\x00\x01"):

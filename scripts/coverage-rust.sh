@@ -28,9 +28,12 @@ mapfile -t objetos < "$destino/objetos"
   "$destino/debug/heavylane" "${objetos[@]}" "--object=$destino/debug/examples/formats" |
   python3 -c 'import json, sys
 MINIMO = 90
+RAIZ = sys.argv[1] + "/src/"
 carpetas = {}
 for file in json.load(sys.stdin)["data"][0]["files"]:
-    name = file["filename"].partition("/src/")[2]
+    if not file["filename"].startswith(RAIZ):
+        continue
+    name = file["filename"].removeprefix(RAIZ)
     lines = file["summary"]["lines"]
     print(f"{lines["percent"]:6.1f} %  {name}")
     total = carpetas.setdefault(name.partition("/")[0], [0, 0])
@@ -39,4 +42,4 @@ for file in json.load(sys.stdin)["data"][0]["files"]:
 bajas = [name for name in ("core", "encoding", "execution", "storage") if carpetas[name][0] * 100 < MINIMO * carpetas[name][1]]
 for name in bajas:
     print(f"cobertura de {name} por debajo de {MINIMO} %", file=sys.stderr)
-sys.exit(bool(bajas))'
+sys.exit(bool(bajas))' "$PWD"

@@ -7,6 +7,7 @@ import os
 import subprocess
 import time
 import unittest
+from pathlib import Path
 
 from support import BIN, call, environment, events, queue, start, until_state, write_config
 
@@ -96,3 +97,34 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(done.returncode, 125)
             self.assertIn("reservation exceeds budget", done.stderr)
             self.assertEqual(events(home)[-1]["event"], "command_rejected")
+
+    def test_a_nested_command_that_does_not_exist(self) -> None:
+        with queue() as (home, _):
+            done = call(["run", "--", BIN, "run", "--", "no-such-command"], home)
+            self.assertEqual(done.returncode, 127)
+            self.assertEqual(done.stderr.count("heavylane: seq="), 1)
+            self.assertIn("outcome=launch_error", done.stderr)
+
+    def test_a_broken_history_does_not_change_the_result(self) -> None:
+        with queue() as (home, _):
+            self.assertEqual(call(["status"], home).returncode, 0)
+            (Path(home) / "state" / "history.jsonl").mkdir()
+            done = call(["run", "--", "echo", "hola"], home)
+            self.assertEqual((done.returncode, done.stdout), (0, "hola\n"))
+            self.assertIn("heavylane: history:", done.stderr)
+
+    def test_bad_usage_is_125(self) -> None:
+        with queue() as (home, _):
+            for args in (
+                ["cancel"],
+                ["cancel", "x"],
+                ["cancel", "-1"],
+                ["cancel", "99"],
+                ["status", "--nope"],
+                ["inside", "x"],
+                ["classify", "--", "true"],
+                ["hook", "claude-code"],
+            ):
+                done = call(args, home)
+                self.assertEqual((done.returncode, done.stdout), (125, ""), args)
+                self.assertTrue(done.stderr.startswith("heavylane: "), args)

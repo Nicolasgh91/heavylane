@@ -96,12 +96,17 @@ def until_state(home: str, seq: int, state: str) -> None:
     until(lambda: states(home).get(seq) == state, f"{seq} en {state}")
 
 
-def alive(pid: int) -> bool:
-    """Si un proceso sigue corriendo. Uno terminado que nadie juntó no cuenta."""
+def state(pid: int) -> str:
+    """La letra con que `ps` cuenta qué hace un proceso, o nada si no existe."""
     done = subprocess.run(
         ["ps", "-o", "stat=", "-p", str(pid)], check=False, capture_output=True, text=True
     )
-    return done.stdout.strip()[:1] not in ("", "Z")
+    return done.stdout.strip()[:1]
+
+
+def alive(pid: int) -> bool:
+    """Si un proceso sigue corriendo. Uno terminado que nadie juntó no cuenta."""
+    return state(pid) not in ("", "Z")
 
 
 @contextmanager

@@ -15,6 +15,8 @@ pub const SIGHUP: i32 = libc::SIGHUP;
 pub const SIGINT: i32 = libc::SIGINT;
 pub const SIGKILL: i32 = libc::SIGKILL;
 pub const SIGTERM: i32 = libc::SIGTERM;
+#[cfg(feature = "fault-injection")]
+pub const SIGSTOP: i32 = libc::SIGSTOP;
 
 pub const READ: i32 = libc::O_RDONLY;
 pub const APPEND: i32 = libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND;
