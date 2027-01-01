@@ -17,7 +17,11 @@ const MAX_BYTES: u64 = 10_000_000;
 
 /// Agrega un evento. Usa su propio candado para no frenar la cola.
 pub fn append(state: &StateDir, event: &Event) -> io::Result<()> {
-    let mut line = json::write(&Value::Object(encode(event)));
+    append_at(state, event, SystemTime::now())
+}
+
+fn append_at(state: &StateDir, event: &Event, now: SystemTime) -> io::Result<()> {
+    let mut line = json::write(&Value::Object(encode(event, now)));
     line.push('\n');
     let guard: File = open_lock(state.root(), "history.lock")?;
     sys::lock(guard.as_fd())?;
@@ -30,8 +34,8 @@ pub fn append(state: &StateDir, event: &Event) -> io::Result<()> {
     file.sync_all()
 }
 
-fn encode(event: &Event) -> Object {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+fn encode(event: &Event, now: SystemTime) -> Object {
+    let now = now.duration_since(UNIX_EPOCH).unwrap_or_default();
     let mut object = Object::from([
         ("v".to_owned(), Value::Int(1)),
         ("at".to_owned(), Value::Float((now.as_secs_f64() * 1000.0).round() / 1000.0)),
@@ -48,17 +52,23 @@ fn encode(event: &Event) -> Object {
 
 #[cfg(test)]
 mod tests {
-    use super::{CURRENT, MAX_BYTES, PREVIOUS, append};
+    use super::{CURRENT, MAX_BYTES, PREVIOUS, append_at};
     use crate::core::model::Event;
     use crate::storage::securefs::{StateDir, random_hex};
     use std::fs::{self, File};
+    use std::io;
+    use std::time::{Duration, UNIX_EPOCH};
 
     #[test]
     fn the_oldest_half_goes_away_and_nothing_else() {
         let path = std::env::temp_dir().join(format!("heavylane-history-{}", random_hex(8).expect("azar")));
         let state = StateDir::open(&path).expect("carpeta");
         let size = |name: &str| fs::metadata(path.join(name)).map_or(0, |info| info.len());
-        append(&state, &Event::new("uno", 1)).expect("agrega");
+        // La hora va fija: el largo de la línea depende de sus decimales.
+        let append = |name| -> io::Result<()> {
+            append_at(&state, &Event::new(name, 1), UNIX_EPOCH + Duration::from_millis(1_800_000_000_120))
+        };
+        append("uno").expect("agrega");
         let line = size(CURRENT);
         assert!(line > 0 && size(PREVIOUS) == 0);
 
@@ -66,9 +76,9 @@ mod tests {
             // Un archivo casi lleno: entra justo uno más.
             let file = File::options().write(true).open(path.join(CURRENT)).expect("abre");
             file.set_len(MAX_BYTES - line).expect("agranda");
-            append(&state, &Event::new("uno", 1)).expect("entra");
+            append("uno").expect("entra");
             assert_eq!(size(CURRENT), MAX_BYTES, "{round}");
-            append(&state, &Event::new("dos", 1)).expect("recorta");
+            append("dos").expect("recorta");
             assert_eq!((size(PREVIOUS), size(CURRENT)), (MAX_BYTES, line), "{round}");
             let text = fs::read_to_string(path.join(CURRENT)).expect("lee");
             assert!(text.contains("\"dos\""), "{text}");
