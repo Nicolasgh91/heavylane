@@ -1,0 +1,33 @@
+[package]
+name = "heavylane"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+description = "Cola local, sin daemon, para que los comandos pesados corran de a N."
+license = "MIT"
+repository = "https://github.com/Nicolasgh91/heavylane"
+readme = "README.md"
+include = ["/src/**/*.rs", "/LICENSE", "/README.md"]
+
+# Una sola dependencia (ADR 0014). Lo comprueba scripts/ci-rust.sh.
+[dependencies]
+libc = "=0.2.192"
+
+# Solo para los tests: el binario muere en el punto que se le pida.
+[features]
+fault-injection = []
+
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

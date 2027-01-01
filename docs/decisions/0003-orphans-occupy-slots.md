@@ -2,7 +2,7 @@
 
 ## Estado
 
-Aceptada.
+Aceptada. La [0014](0014-rust.md) suma una prueba para los grupos sin líder.
 
 ## Contexto
 
