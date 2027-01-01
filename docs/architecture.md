@@ -2,7 +2,7 @@
 
 Heavylane es una cola local, sin daemon, para que los comandos pesados corran de a N. El estado vive en disco y los locks son del kernel. Cada `heavylane run` es un proceso que entra a la cola, espera su turno y supervisa a su hijo.
 
-La cola, el arranque en dos tiempos y `heavylane run` ya están implementados. El clasificador, el hook, la configuración TOML, las señales, el timeout y la recolección de huérfanos llegan en fases posteriores. En esta fase la CLI usa los valores de fábrica: un slot y sondeo de 200 ms.
+La cola, `heavylane run`, la configuración TOML, las señales, el timeout, la recolección de huérfanos, `cancel`, `status`, el historial básico, el clasificador y el hook de Claude Code ya están implementados. La medición de memoria, la rotación del historial y `stats` llegan en fases posteriores. Sin archivo de configuración, la CLI usa un slot, sondeo de 200 ms, timeout de 30 min y gracia de 10 s.
 
 ## Módulos
 
@@ -30,17 +30,52 @@ flowchart TD
   supervisor --> memory
 ```
 
+Ese es el grafo de la versión en Python. La versión en Rust conserva los módulos y las reglas de capas, y suma `encoding` (JSON, TOML y SHA-256 propios) y `system/sys`, el único archivo con `unsafe`:
+
+```mermaid
+flowchart TD
+  cli --> scheduler
+  cli --> supervisor
+  cli --> history
+  cli --> config
+  cli --> classify
+  cli --> hook[integrations/claude_code]
+  hook --> classify
+  hook --> config
+  hook --> history
+  hook --> json
+  scheduler --> admission
+  scheduler --> model
+  scheduler --> tickets
+  scheduler --> process[system/process]
+  scheduler --> memory[system/memory]
+  scheduler --> sha256[encoding/sha256]
+  admission --> model
+  supervisor --> model
+  supervisor --> process
+  supervisor --> memory
+  tickets --> securefs
+  tickets --> json[encoding/json]
+  history --> securefs
+  history --> json
+  config --> toml[encoding/toml]
+  classify --> toml
+  process --> sys["system/sys (único con unsafe)"]
+  securefs --> sys
+  supervisor --> sys
+```
+
 - `core/model.py` es una hoja: tipos de snapshot, admisión, ticket y resultado. Sin I/O.
 - `core/admission.py` expone `decide(snapshot, job_id, limits, available) -> Admit | Wait`. Es pura.
 - `core/scheduler.py` es la única puerta a la cola: `submit`, `Handle.wait/attach/release`, `cancel(seq)`, `snapshot`.
 - `storage/securefs.py` abre el directorio de estado una sola vez con `O_DIRECTORY|O_NOFOLLOW`, comprueba con `fstat` que `st_uid == euid` y que el modo es `0700`, y después opera con `dir_fd`.
 - `storage/tickets.py` trabaja bajo el lock del coordinador y no importa `core`.
-- `storage/history.py` usa su propio `history.lock`. Agrega con `O_APPEND`, una escritura por línea.
+- `storage/history.py` usa su propio `history.lock`. Agrega con `O_APPEND`, una escritura por línea. `append_to` abre el directorio de estado para quien no lo tiene abierto, como el hook.
 - `execution/supervisor.py` hace `Popen` sin shell, con `start_new_session=True`, y no ejecuta antes de `release()`.
 - `system/process.py` resuelve identidad y señales. `system/memory.py` devuelve `None` cuando no puede medir.
 - `classify/` es un lexer propio y reglas en `default_rules.toml`. No ejecuta nada.
 
-El scheduler no importa history. Recibe `emit: Callable[[Event], None]` y un reloj. Mientras el historial no existe, `cli` deja `emit` vacío. El hook de Claude Code importa solo classify, config, history y permissions: no conoce la cola.
+El scheduler no importa history. Recibe `emit: Callable[[Event], None]` y un reloj. `cli` conecta ese callback con `history.append`. El hook de Claude Code importa solo classify, config, history y permissions: no conoce la cola.
 
 `checkpoint()` es una función vacía en `checkpoint.py`. El lanzador de tests la reemplaza para matar el proceso en un punto. Producción no la observa.
 
@@ -76,6 +111,17 @@ Un `.lock` tomado dice que el dueño sigue vivo. Un trabajo en `waiting` sostien
 Estados persistidos en el ticket: `waiting`, `admitted`, `running`.
 
 `orphaned` se deriva al observar: el `.lock` está libre, el grupo sigue vivo y el boot es el mismo.
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: run
+  waiting --> admitted: es el primero y hay lugar
+  waiting --> [*]: abandoned (75) o cancelled (143)
+  admitted --> running: arranca el comando
+  running --> [*]: completed, failed, timeout o cancelled
+  running --> orphaned: murió su supervisor
+  orphaned --> [*]: lo limpia el primero de la cola
+```
 
 Los estados terminales (`completed`, `failed`, `abandoned`, `cancelled`, `terminated`) viven solo en el historial. Al cerrar, el ticket se borra. `terminating` no se persiste: lo sostiene `term_sent_at` en el ticket huérfano, un reloj monotónico del mismo boot, para que TERM y después KILL sobrevivan a un cambio del primer waiter.
 
@@ -119,7 +165,7 @@ Anidado: `HEAVYLANE_JOB_ID` lleva un token aleatorio de al menos 128 bits. El ti
 
 El trabajo hereda el entorno más `HEAVYLANE_JOB_ID`, y stdin, stdout y stderr sin tocar. Todo mensaje de Heavylane va a stderr. La línea final es `heavylane: outcome=<outcome> seq=<n>`.
 
-`SIGINT`, `SIGTERM` y `SIGHUP` se reenvían. Al terminar se mata lo que quedó en el grupo. Los errores de exec viajan por un pipe `CLOEXEC`. El reloj es monotónico y el límite cuenta desde que el comando arranca.
+`SIGINT`, `SIGTERM` y `SIGHUP` se reenvían. Al terminar el wait se restauran los handlers que había antes y se mata lo que quedó en el grupo. Antes de salir, la CLI ignora esas señales hasta que el proceso termina, así un `SIGTERM` tardío no pisa el código de salida. Los errores de exec viajan por un pipe `CLOEXEC`. El reloj es monotónico y el límite cuenta desde que el comando arranca.
 
 Salidas del proceso: la del comando (`completed` / `failed`), 75 `abandoned`, 124 `timeout`, 125 `internal_error` o configuración inválida, 126/127 `launch_error`, 143 `cancelled`, 128+N `signaled`. La distinción autoritativa es `outcome`, porque el comando puede devolver esos mismos códigos.
 
@@ -127,7 +173,7 @@ Salidas del proceso: la del comando (`completed` / `failed`), 75 `abandoned`, 12
 
 Eventos JSONL versionados: `job_submitted`, `ticket_acquired`, `job_waiting` (si cambia el motivo), `job_admitted`, `job_started`, `job_timeout`, `termination_requested`, `job_terminated`, `job_completed`, `job_failed`, `job_cancelled`, `job_orphaned`, `lock_recovered`, `command_rejected`, `memory_unreadable`. Una versión desconocida se saltea.
 
-El historial no guarda el comando ni `argv`: id de regla, label, seq, outcome y tiempos. Rota a 5 MiB y guarda 3 archivos, bajo `history.lock`, para que el hook no tome el lock del coordinador. Un error de disco avisa y no cambia la salida del trabajo.
+El historial no guarda el comando ni `argv`: id de regla, label, seq, outcome y tiempos. El append usa `history.lock` y `O_APPEND`, una escritura por línea. La rotación a 5 MiB con 3 archivos llega en la fase de métricas. Un error de disco avisa y no cambia la salida del trabajo. Una versión desconocida se saltea al leer.
 
 `memory_unreadable`, la cuarentena y el kill de un huérfano salen por `emit`. El scheduler observa; history persiste del otro lado del callback.
 
@@ -156,7 +202,7 @@ argv = ["terraform", "apply"]
 
 Duración de límites: `(\d+h)?(\d+m)?(\d+s)?`, no vacía, mayor que 0, máximo 7 días. Tamaño: `\d+(KiB|MiB|GiB)`.
 
-Si en Linux la memoria no se puede leer en una vuelta, se admite con aviso y evento `memory_unreadable`. `memory_observed` es la suma de RSS del grupo, aproximada, solo Linux.
+La sección `memory` se carga y se valida. La medición de disponible y de RSS del grupo llega en la fase de recursos: hasta entonces `available()` y `group_rss()` devuelven `None`, y un `min_available` en macOS sale con 125 al cargar.
 
 ## Hook
 
@@ -166,14 +212,14 @@ El hook responde `permissionDecision: "deny"` y pide reintentar con el prefijo s
 - HEAVY: deny, con el comando y el prefijo insertado.
 - UNKNOWN: según `hook.unknown`.
 - HEAVY dentro de `bash -c` o `$(…)`: niega y explica, sin reescritura interior.
-- `argv[0]` con basename `heavylane`: ninguna decisión.
+- `argv[0]` con basename `heavylane`: ninguna decisión, salvo que el comando interior coincida con deny o ask.
 - Un segmento que asigna cualquier `HEAVYLANE_*`: deny con explicación.
 
 Los envoltorios transparentes (`env`, `nice`, `time`, `timeout`, `nohup`, `command`, `exec`) se sacan antes del match. El prefijo sugerido queda delante del envoltorio: `heavylane run -- timeout 300 pytest`.
 
 El match es prefijo de `argv`, con basename en `argv[0]`, o `command` más `any_arg`. `python[3] -m X` se normaliza a `X`. `uv run`, `poetry run` y `npx` se atraviesan.
 
-`permissions.py` lee deny y ask de los tres `settings.json`. Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado, niega. Ante la duda, considera que coincide.
+`permissions.py` lee deny y ask de los `settings.json` de usuario, proyecto y local, del root del repositorio, del caché `remote-settings.json`, de la política administrada en disco y de `--settings` y `--disallowedTools` cuando puede leer el proceso de Claude Code. Antes de matchear, parte el comando, saca los mismos envoltorios y asignaciones que Claude Code y aplica deny y ask a cada subcomando. Si el segmento pesado ya coincide con una regla, el hook calla. Ante `heavylane run -- X` con `X` negado, niega. Ante la duda, considera que coincide.
 
 Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 
@@ -191,7 +237,7 @@ Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 - Un descendiente que llama a `setsid` escapa del grupo.
 - No hay Ctrl-Z.
 - No se aísla ni se limita CPU o RAM.
-- El hook no ve políticas administradas ni `--disallowedTools`.
+- Un `policyHelper`, las reglas de la sesión y los `managedSettings` de un host embebido no son visibles para el hook.
 - `Bash(heavylane run *)` en allow deja pasar el comando envuelto. No hay que ponerlo.
 - Heavylane no es una barrera de seguridad.
 
@@ -211,6 +257,6 @@ Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 
 ## Qué no está todavía
 
-Faltan la configuración TOML, las señales y el timeout, la recolección activa de huérfanos, `cancel`, `status`, el historial, el clasificador y el hook. Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida, e instalador que edite `settings.json`.
+Faltan la medición de memoria, la rotación del historial y `stats`. Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida, e instalador que edite `settings.json`.
 
 `cli` abre el directorio de estado y arma el `TicketStore` que recibe el scheduler. El scheduler sigue sin importar history.

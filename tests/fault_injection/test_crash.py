@@ -24,6 +24,7 @@ class CrashTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env = os.environ.copy()
             env["HEAVYLANE_STATE_DIR"] = tmp
+            env["HOME"] = tmp
             victim = subprocess.Popen(
                 [
                     sys.executable,

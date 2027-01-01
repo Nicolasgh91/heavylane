@@ -21,6 +21,8 @@ class Limits:
     poll_interval: float
     budget: int | None = None
     min_available: int | None = None
+    timeout: float | None = None
+    grace: float = 10.0
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,9 @@ class JobView:
     lock_held: bool
     reservation: int
     orphan: bool
+    label: str = ""
+    exe: str = ""
+    argc: int = 0
 
 
 @dataclass(frozen=True)

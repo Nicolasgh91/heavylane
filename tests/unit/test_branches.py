@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import tempfile
 import unittest
 from pathlib import Path
@@ -107,8 +108,12 @@ class SchedulerBranches(unittest.TestCase):
                 scheduler.attach(handle, Identity(os.getpid(), "start", "boot"))
                 snap = scheduler.snapshot()
                 self.assertEqual(snap.jobs[0].state, "running")
-                scheduler.cancel(handle.seq)
-                scheduler.cancel(999)
+                previous = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                try:
+                    scheduler.cancel(handle.seq)
+                    scheduler.cancel(999)
+                finally:
+                    signal.signal(signal.SIGTERM, previous)
                 scheduler.release(handle)
                 self.assertEqual(scheduler.snapshot().jobs, ())
             finally:
