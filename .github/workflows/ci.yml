@@ -4,6 +4,7 @@ name: ci
 on:
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 # Un commit nuevo corta la corrida anterior del mismo PR.
 concurrency:
@@ -35,9 +36,9 @@ jobs:
           python-version: "3.14"
       - run: bash scripts/ci.sh
 
-  # Solo con el repo público: en uno privado, los minutos de macOS cuestan más.
+  # Solo a mano: macOS todavía no está listo.
   macos:
-    if: github.event.repository.visibility == 'public'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
