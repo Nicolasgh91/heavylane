@@ -28,22 +28,36 @@ impl Verdict {
     }
 }
 
+/// Un comando pesado y el segmento de la línea donde está.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heavy {
+    pub rule: String,
+    /// Está adentro de otro: no alcanza con un prefijo.
+    pub nested: bool,
+    pub start: usize,
+    pub end: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Classification {
     pub verdict: Verdict,
+    /// La regla que coincidió. Si son varias, la última.
     pub rule: String,
-    /// El comando pesado está adentro de otro: no alcanza con un prefijo.
-    pub nested: bool,
-    /// Dónde está el segmento pesado en el texto.
-    pub start: usize,
-    pub end: usize,
+    /// Todos los comandos pesados que no van por `heavylane`, en orden.
+    pub heavy: Vec<Heavy>,
     /// Cada comando que corre adentro de un `heavylane run`, esté donde esté.
     pub wrapped: Vec<Segment>,
 }
 
 impl Classification {
     fn new(verdict: Verdict) -> Self {
-        Self { verdict, rule: String::new(), nested: false, start: 0, end: 0, wrapped: Vec::new() }
+        Self { verdict, rule: String::new(), heavy: Vec::new(), wrapped: Vec::new() }
+    }
+
+    /// Si algún comando pesado está adentro de otro.
+    #[must_use]
+    pub fn is_nested(&self) -> bool {
+        self.heavy.iter().any(|heavy| heavy.nested)
     }
 }
 
@@ -59,7 +73,7 @@ enum Found {
 /// Lo que se junta al recorrer todos los segmentos.
 #[derive(Default)]
 struct Summary {
-    heavy: Option<(String, bool, usize, usize)>,
+    heavy: Vec<Heavy>,
     unknown: bool,
     heavylane: bool,
     wrapped: Vec<Segment>,
@@ -77,8 +91,8 @@ pub fn classify(command: &str, rules: &Rules) -> Classification {
         }
     }
     let mut result = Classification::new(Verdict::Safe);
-    if let Some((rule, nested, start, end)) = summary.heavy {
-        result = Classification { rule, nested, start, end, ..Classification::new(Verdict::Heavy) };
+    if let Some(last) = summary.heavy.last() {
+        result = Classification { rule: last.rule.clone(), ..Classification::new(Verdict::Heavy) };
     } else if summary.unknown {
         result.verdict = Verdict::Unknown;
     } else if summary.heavylane {
@@ -89,6 +103,7 @@ pub fn classify(command: &str, rules: &Rules) -> Classification {
             }
         }
     }
+    result.heavy = summary.heavy;
     result.wrapped = summary.wrapped;
     result
 }
@@ -102,7 +117,10 @@ fn visit(segment: &Segment, top: &Segment, is_top: bool, rules: &Rules, summary:
         Found::Plain => {}
         Found::Unknown => summary.unknown = true,
         Found::DenyEnv => return false,
-        Found::Heavy(rule) => summary.heavy = Some((rule, !is_top || segment.nested, top.start, top.end)),
+        Found::Heavy(rule) => {
+            let nested = !is_top || segment.nested;
+            summary.heavy.push(Heavy { rule, nested, start: top.start, end: top.end });
+        }
         Found::Heavylane(inner) => {
             summary.heavylane = true;
             summary.wrapped.extend(inner);
@@ -213,11 +231,23 @@ pub fn strip_timeout(argv: &[String]) -> &[String] {
     skip_flags(argv, &["-k", "--kill-after", "-s", "--signal"]).get(1..).unwrap_or(&[])
 }
 
-/// El comando con el prefijo puesto solo en el segmento pesado.
+/// El comando con el prefijo puesto delante de cada segmento pesado, y de nada más.
 #[must_use]
-pub fn suggest(command: &str, found: &Classification, max_wait: &str) -> String {
-    let (before, after) = command.split_at(found.start);
-    format!("{before}heavylane run --max-wait {max_wait} -- {after}")
+pub fn suggest(command: &str, heavy: &[Heavy], max_wait: &str) -> String {
+    let mut out = String::new();
+    let mut from = 0;
+    for start in heavy.iter().map(|heavy| heavy.start) {
+        // Dos comandos pesados en el mismo segmento llevan un solo prefijo.
+        if start >= from && (start > from || out.is_empty()) {
+            out.push_str(&command[from..start]);
+            out.push_str("heavylane run --max-wait ");
+            out.push_str(max_wait);
+            out.push_str(" -- ");
+            from = start;
+        }
+    }
+    out.push_str(&command[from..]);
+    out
 }
 
 #[cfg(test)]
@@ -242,7 +272,7 @@ mod tests {
             let found = classify(command, &rules());
             assert_eq!(Some(found.verdict.name()), row["verdict"].as_str(), "{command}");
             if let Some(Value::Bool(nested)) = row.get("nested") {
-                assert_eq!(found.nested, *nested, "{command}");
+                assert_eq!(found.is_nested(), *nested, "{command}");
             }
         }
     }
@@ -277,7 +307,7 @@ mod tests {
     fn heavy_is_seen_at_every_level() {
         for command in ["echo $(echo $(pytest))", "bash -c 'echo \"$(pytest)\"'", "((pytest))"] {
             let found = classify(command, &rules());
-            assert_eq!((found.verdict, found.nested), (Verdict::Heavy, true), "{command}");
+            assert_eq!((found.verdict, found.is_nested()), (Verdict::Heavy, true), "{command}");
         }
     }
 
@@ -307,13 +337,22 @@ mod tests {
     }
 
     #[test]
-    fn the_prefix_covers_only_the_heavy_segment() {
+    fn the_prefix_covers_every_heavy_segment_and_nothing_else() {
         for (command, expected) in [
             ("timeout 300 pytest", "heavylane run --max-wait 10m -- timeout 300 pytest"),
             ("pytest && git push", "heavylane run --max-wait 10m -- pytest && git push"),
             ("echo ñandú; pytest", "echo ñandú; heavylane run --max-wait 10m -- pytest"),
+            (
+                "pytest && ls && make test",
+                "heavylane run --max-wait 10m -- pytest && ls && heavylane run --max-wait 10m -- make test",
+            ),
+            ("heavylane run -- pytest; jest", "heavylane run -- pytest; heavylane run --max-wait 10m -- jest"),
+            ("  pytest;pytest", "  heavylane run --max-wait 10m -- pytest;heavylane run --max-wait 10m -- pytest"),
         ] {
-            assert_eq!(suggest(command, &classify(command, &rules()), "10m"), expected);
+            let suggested = suggest(command, &classify(command, &rules()).heavy, "10m");
+            assert_eq!(suggested, expected);
+            // Lo que se pide tiene que pasar a la primera.
+            assert_eq!(classify(&suggested, &rules()).verdict, Verdict::Silent, "{suggested}");
         }
     }
 }

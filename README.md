@@ -1,60 +1,62 @@
 # Heavylane
 
-**Una fila para los comandos pesados de tu máquina.**
+**A queue for the heavy commands on your machine.**
 
-Dos terminales y tres agentes lanzan tests a la vez, y se traba todo. Con Heavylane corren de a uno, por orden de llegada.
+Two terminals and three agents start their tests at once, and everything grinds to a halt. With Heavylane they run one at a time, first come, first served.
 
-[English](README.en.md)
+[Español](README.es.md)
 
-![Dos agentes lanzan un trabajo; el segundo espera su turno](docs/demo.gif)
+![Two agents start a job; the second one waits its turn](docs/demo.gif)
 
-## Instalar
-
-```bash
-git clone https://github.com/Nicolasgh91/heavylane
-cargo install --locked --path heavylane
-```
-
-Un solo binario, en Linux o macOS. Para compilarlo hace falta [Rust](https://rustup.rs).
-
-## Usar
+## Install
 
 ```bash
-heavylane run -- pytest    # espera su turno y corre
-heavylane status           # quién corre y quién espera
-heavylane cancel 3         # saca al 3 de la fila
+mkdir -p ~/.local/bin
+curl -fsSL https://github.com/Nicolasgh91/heavylane/releases/latest/download/heavylane-$(uname -m)-linux.tar.gz | tar xz -C ~/.local/bin heavylane
 ```
 
-¿Querés que corran de a dos? En `~/.config/heavylane/config.toml`:
+For Linux, x86 or ARM. It is a single file, with nothing else to install. macOS comes next.
+
+## Use
+
+```bash
+heavylane run -- pytest    # waits its turn, then runs
+heavylane status           # who is running, who is waiting
+heavylane cancel 3         # takes number 3 out of the queue
+```
+
+Want two at a time? In `~/.config/heavylane/config.toml`:
 
 ```toml
 [scheduler]
 slots = 2
 ```
 
-## Con Claude Code
+Every option and exit code is in the [user guide](docs/usage.md).
+
+## With Claude Code
 
 ```bash
 heavylane hook claude-code --print-config
 ```
 
-Pegá el resultado en tu `settings.json`. Cuando el agente lance algo pesado, el hook le pide que use la fila.
+Paste the output into your `settings.json`. When the agent starts something heavy, the hook asks it to use the queue.
 
-## Por qué Heavylane
+## Why Heavylane
 
-- **Sin daemon.** No queda nada corriendo de fondo.
-- **Orden justo.** El que llegó primero entra primero.
-- **Se recupera sola.** Si un proceso muere, la fila sigue.
-- **Discreta.** No guarda los argumentos de tus comandos.
+- **No daemon.** Nothing keeps running in the background.
+- **Fair order.** First in, first out.
+- **Self-healing.** If a process dies, the queue moves on.
+- **Discreet.** It never stores your commands' arguments.
 
-## Estado
+## Status
 
-En desarrollo, antes de la primera versión. Lo que sigue está en el [roadmap](ROADMAP.md).
+First release. What is in it: [changes](CHANGELOG.md). What comes next: [roadmap](ROADMAP.md).
 
-## Contribuir
+## Contribute
 
-Sumar una herramienta a la lista de comandos pesados son dos líneas. Empezá por [CONTRIBUTING.md](CONTRIBUTING.md).
+Adding a tool to the list of heavy commands takes two lines. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-¿Cómo funciona por dentro? [Arquitectura](docs/architecture.md) y [decisiones](docs/decisions/).
+How does it work inside? [Architecture](docs/architecture.md) and [decisions](docs/decisions/) (in Spanish).
 
 [MIT](LICENSE)

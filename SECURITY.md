@@ -1,11 +1,11 @@
-# Seguridad
+# Security
 
-Heavylane no es una barrera de seguridad. Ordena comandos pesados de un mismo usuario.
+Heavylane is not a security barrier. It orders the heavy commands of a single user.
 
-Para reportar una vulnerabilidad, usá el reporte privado de GitHub:
+To report a vulnerability, use GitHub's private reporting:
 
 https://github.com/Nicolasgh91/heavylane/security/advisories/new
 
-No abras un issue público con el detalle.
+Please do not open a public issue with the details.
 
-El contrato del hook está en [docs/security.md](docs/security.md). El modelo de amenazas está en [docs/threat-model.md](docs/threat-model.md).
+The contract of the hook is in [docs/security.md](docs/security.md), and the threat model in [docs/threat-model.md](docs/threat-model.md). Both are in Spanish.

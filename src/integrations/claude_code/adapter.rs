@@ -108,33 +108,37 @@ fn record(found: &Classification) {
 #[must_use]
 pub fn decide(command: &str, found: &Classification, config: &Config, rules: &[String]) -> Decision {
     if found.verdict == Verdict::DenyEnv {
-        return Decision::Deny("Heavylane niega un segmento que asigna HEAVYLANE_*.".to_owned());
+        return Decision::Deny(
+            "This command sets a HEAVYLANE_* variable, and that would skip the queue. Run it without it.".to_owned(),
+        );
     }
     // Con sintaxis que no se entiende no se sabe qué envuelve: cuenta como restringido.
     let hides = found.wrapped.iter().any(|inner| is_wrapped_restricted(inner, rules))
         || (found.verdict == Verdict::Unknown && command.contains("heavylane") && !rules.is_empty());
     if hides {
-        return Decision::Deny("El comando interior ya está negado o en ask. heavylane run no lo envuelve.".to_owned());
+        return Decision::Deny("The permission rules already deny or ask about the command inside heavylane run. Wrapping it does not change that.".to_owned());
     }
     match found.verdict {
         Verdict::Heavy => {
-            let segment = command.get(found.start..found.end).unwrap_or(command).trim();
-            if is_restricted(segment, rules) || is_restricted(command, rules) {
+            let segments = found.heavy.iter().filter_map(|heavy| command.get(heavy.start..heavy.end));
+            if is_restricted(command, rules) || segments.into_iter().any(|segment| is_restricted(segment, rules)) {
                 // Ya hay una regla para esto: que hable ella.
                 return Decision::Silent;
             }
-            if found.nested {
+            if found.is_nested() {
                 return Decision::Deny(
-                    "Hay un comando pesado dentro de bash -c o $(…). \
-                     Sacalo a un segmento propio y anteponé heavylane run --."
+                    "There is a heavy command inside bash -c, $(...) or (...). \
+                     Run it on its own, with heavylane run -- in front."
                         .to_owned(),
                 );
             }
-            let suggested = suggest(command, found, &duration(config.hook_max_wait));
-            Decision::Deny(format!("Comando pesado. Reintentá con run_in_background y este comando: {suggested}"))
+            let suggested = suggest(command, &found.heavy, &duration(config.hook_max_wait));
+            Decision::Deny(format!(
+                "This is a heavy command and has to wait for its turn. Run this instead, with run_in_background: {suggested}"
+            ))
         }
         Verdict::Unknown => {
-            let reason = "Heavylane no pudo clasificar el comando.".to_owned();
+            let reason = "Heavylane could not understand this command.".to_owned();
             match config.hook_unknown {
                 OnUnknown::Allow => Decision::Silent,
                 OnUnknown::Ask => Decision::Ask(reason),
@@ -181,6 +185,19 @@ mod tests {
     }
 
     #[test]
+    fn two_heavy_commands_take_one_answer() {
+        let Decision::Deny(reason) = ask("pytest && make test", &[]) else { panic!("no niega") };
+        let (_, suggested) = reason.split_once("run_in_background: ").expect("trae el comando");
+        assert_eq!(suggested, "heavylane run --max-wait 10m -- pytest && heavylane run --max-wait 10m -- make test");
+        assert!(matches!(ask(suggested, &[]), Decision::Silent));
+        // Con uno adentro de otro no alcanza el prefijo, esté primero o último.
+        for command in ["pytest; echo $(make test)", "echo $(make test); pytest"] {
+            let Decision::Deny(reason) = ask(command, &[]) else { panic!("no niega {command}") };
+            assert!(reason.contains("bash -c"), "{command}");
+        }
+    }
+
+    #[test]
     fn a_nested_heavy_command_gets_no_rewrite() {
         for command in ["bash -c 'pytest'", "echo $(pytest)"] {
             let Decision::Deny(reason) = ask(command, &[]) else { panic!("no niega {command}") };
@@ -204,7 +221,7 @@ mod tests {
             "heavylane run -- git push && pytest",
         ] {
             let Decision::Deny(reason) = ask(command, &["Bash(git push *)"]) else { panic!("no niega {command}") };
-            assert!(reason.contains("interior"), "{command}");
+            assert!(reason.contains("permission rules"), "{command}");
         }
         for command in ["HEAVYLANE_JOB_ID=1 pytest", "heavylane run -- pytest && HEAVYLANE_X=1 ls"] {
             let Decision::Deny(reason) = ask(command, &[]) else { panic!("no niega {command}") };

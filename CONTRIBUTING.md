@@ -1,31 +1,35 @@
-# Contribuir
+# Contributing
 
-## Correr todo en 5 minutos
+Issues and pull requests are welcome in English or Spanish. Pull requests go against `dev`.
+
+## Run everything in 5 minutes
 
 ```bash
 bash scripts/ci.sh
 ```
 
-Hace falta [Rust](https://rustup.rs) y, para los tests, Python 3.11 a 3.14. La única dependencia es `libc`.
+You need [Rust](https://rustup.rs) and, for the tests, Python 3.11 to 3.14. The only dependency is `libc`.
 
-Para probar una regla nueva:
+To try a new rule:
 
 ```bash
-heavylane classify -- 'tu comando'
+heavylane classify -- 'your command'
 ```
 
-## Primer PR
+## Your first PR
 
-El camino más corto es agregar una herramienta pesada: un bloque en `src/classify/default_rules.toml` y una fila en `tests/classifier/cases.json`. No hace falta entender el scheduler.
+The shortest path is adding a heavy tool: a block in `src/classify/default_rules.toml` and a row in `tests/classifier/cases.json`. You do not need to understand the scheduler.
+
+The comments in the code, the [architecture](docs/architecture.md) and the [decisions](docs/decisions/) are in Spanish.
 
 ## DCO
 
-Los PR externos llevan `Signed-off-by` en cada commit, según [Developer Certificate of Origin](https://developercertificate.org/).
+External pull requests carry a `Signed-off-by` in every commit, as in the [Developer Certificate of Origin](https://developercertificate.org/).
 
 ```text
-Signed-off-by: Nombre Apellido <correo>
+Signed-off-by: First Last <email>
 ```
 
-## Conducta
+## Conduct
 
-Este proyecto sigue el [Contributor Covenant](CODE_OF_CONDUCT.md).
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

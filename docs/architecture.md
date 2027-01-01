@@ -2,7 +2,7 @@
 
 Heavylane es una cola local, sin daemon, para que los comandos pesados corran de a N. El estado vive en disco y los locks son del kernel. Cada `heavylane run` es un proceso que entra a la cola, espera su turno y supervisa a su hijo.
 
-La cola, `heavylane run`, la configuración TOML, las señales, el timeout, la recolección de huérfanos, `cancel`, `status`, el historial básico, el clasificador y el hook de Claude Code ya están implementados. La medición de memoria, la rotación del historial y `stats` llegan en fases posteriores. Sin archivo de configuración, la CLI usa un slot, sondeo de 200 ms, timeout de 30 min y gracia de 10 s.
+Cómo se usa está en la [guía](usage.es.md). Esto es cómo funciona por dentro. Sin archivo de configuración, la CLI usa un slot, sondeo de 200 ms, timeout de 30 min y gracia de 10 s.
 
 ## Módulos
 
@@ -30,13 +30,13 @@ flowchart TD
   admission --> model
   supervisor --> model
   supervisor --> process
-  supervisor --> memory
   tickets --> securefs
   tickets --> json[encoding/json]
   history --> securefs
   history --> json
   config --> toml[encoding/toml]
   classify --> toml
+  classify --> config
   process --> sys["system/sys (único con unsafe)"]
   securefs --> sys
   supervisor --> sys
@@ -63,7 +63,7 @@ El scheduler no conoce el historial: avisa cada evento y `cli` lo guarda.
 
 `$HEAVYLANE_STATE_DIR`, si no `$XDG_STATE_HOME/heavylane`, si no `~/.local/state/heavylane`.
 
-Contiene `coordinator.lock`, `sequence`, `tickets/<seq>.lock`, `tickets/<seq>.json`, `history.jsonl`, `history.lock` y `quarantine/`.
+Contiene `coordinator.lock`, `sequence`, `tickets/<seq>.lock`, `tickets/<seq>.json`, `history.jsonl`, `history.1.jsonl`, `history.lock` y `quarantine/`.
 
 La carpeta es `0700` y no sigue enlaces. Los archivos son `0600`, se abren con `O_NOFOLLOW` y tienen un tamaño máximo.
 
@@ -74,9 +74,9 @@ La vida y los datos van en archivos distintos.
 - `tickets/<seq>.lock` está vacío. El dueño lo tiene con `flock` durante toda la vida del trabajo. Nunca se renombra ni se reemplaza. La vida se lee solo de este archivo: un dueño vivo se ve porque su `flock` sigue tomado.
 - `tickets/<seq>.json` guarda los datos. Cada alta y cada update, con el lock del coordinador tomado, escribe un temporal, hace `fsync`, `rename` y `fsync` del directorio. El inode del JSON cambia; el del lock no.
 
-`scan`, con el lock del coordinador tomado, borra un `.lock` suelto o un `.json` suelto cuando el `.lock` no está tomado. Un par con el lock tomado se respeta. Un JSON ilegible con el lock tomado ocupa un slot. Un JSON ilegible con el lock libre va a cuarentena.
+`scan`, con el lock del coordinador tomado, borra un `.lock` suelto o un `.json` suelto cuando el `.lock` no está tomado. Un par con el lock tomado se respeta. Un JSON ilegible con el lock tomado ocupa un slot hasta que su dueño, en la vuelta siguiente, lo vuelve a escribir. Un JSON ilegible con el lock libre va a cuarentena. También borra los temporales que dejó un corte.
 
-Si `sequence` no se puede leer, el siguiente seq es `max(seq de tickets) + 1` y se emite `lock_recovered`.
+El siguiente seq es el mayor entre `sequence` y los tickets presentes, más uno. Si `sequence` faltaba, estaba roto o atrasado, se emite `lock_recovered`.
 
 Campos estables entre versiones: `owner`, `child`, `state`, `reservation`. También viven en el JSON `v`, `seq`, `job_id` (SHA-256 del token), `label`, `exe`, `argc`, `cancel_requested` y `term_sent_at`. `argv` no se escribe: vive en la memoria del padre. `--label` es texto del usuario.
 
@@ -115,6 +115,8 @@ Sin daemon, la espera es un sondeo:
 4. Soltar el lock.
 5. `sleep(poll_interval + jitter)`.
 
+Quien tiene a otro adelante no hace el `scan` entero: mira si el anterior sigue esperando y cuida su propio ticket. Una señal despierta a quien espera; el fin de un proceso hijo, no.
+
 `jitter` es uniforme en `[0, poll_interval]`. Fábrica: `poll_interval = "200ms"`, mayor que 0 y como máximo 1 s. Esa clave tiene su propio parser; el parser de duraciones largas no se usa acá.
 
 El lock del coordinador no se retiene durante el sleep, durante el wait del hijo ni durante la gracia de TERM a KILL.
@@ -124,13 +126,13 @@ El lock del coordinador no se retiene durante el sleep, durante el wait del hijo
 Identidad = `(pid, start_time, boot_id)`. Una sola implementación, sin fallback de runtime.
 
 - Linux: campo 22 de `/proc/<pid>/stat`; `/proc/sys/kernel/random/boot_id`.
-- macOS: `/bin/ps -o lstart= -p <pid>` y `/usr/sbin/sysctl -n kern.boottime`, por `subprocess`, con rutas absolutas y sin shell.
+- macOS: `/bin/ps -o lstart= -p <pid>` y `/usr/sbin/sysctl -n kern.boottime`, con rutas absolutas y sin shell.
 
 Regla de grupo:
 
 - `killpg(pgid, 0)` con `ESRCH`: el grupo está muerto.
 - `EPERM`: no es nuestro; no se señala.
-- Líder ausente y grupo vivo: es nuestro. El kernel no recicla un pid que sigue siendo pgid.
+- Líder ausente y grupo vivo: es nuestro, porque el kernel no recicla un pid que sigue siendo pgid. En Linux, además, algún proceso tiene que llevar el token del trabajo.
 - Líder vivo con otro `start_time`: el pid se reusó; no se señala.
 
 ## Ejecución
@@ -143,17 +145,22 @@ Anidado: `HEAVYLANE_JOB_ID` lleva un token aleatorio de al menos 128 bits. El ti
 
 El trabajo hereda el entorno más `HEAVYLANE_JOB_ID`, y stdin, stdout y stderr sin tocar. Todo mensaje de Heavylane va a stderr. La línea final es `heavylane: outcome=<outcome> seq=<n>`.
 
-`SIGINT`, `SIGTERM` y `SIGHUP` se reenvían. Al terminar el wait se restauran los handlers que había antes y se mata lo que quedó en el grupo. Antes de salir, la CLI ignora esas señales hasta que el proceso termina, así un `SIGTERM` tardío no pisa el código de salida. Los errores de exec viajan por un pipe `CLOEXEC`. El reloj es monotónico y el límite cuenta desde que el comando arranca.
+`SIGINT`, `SIGTERM` y `SIGHUP` se anotan desde que arranca y se reenvían al grupo. Si llegan antes de que el comando corra, no corre. Después de un `SIGTERM` o un `SIGHUP`, o de un segundo Ctrl-C, el grupo tiene `grace` para terminar y después recibe KILL. Al final se mata lo que quedó en el grupo. Una señal tardía no cambia el código de salida, y una que ya venía ignorada, como con `nohup`, sigue ignorada. Los errores de exec viajan por un pipe `CLOEXEC`. El reloj es monotónico y el límite cuenta desde que el comando arranca.
 
 Salidas del proceso: la del comando (`completed` / `failed`), 75 `abandoned`, 124 `timeout`, 125 `internal_error` o configuración inválida, 126/127 `launch_error`, 143 `cancelled`, 128+N `signaled`. La distinción autoritativa es `outcome`, porque el comando puede devolver esos mismos códigos.
 
 ## Historial
 
-Eventos JSONL versionados: `job_submitted`, `ticket_acquired`, `job_waiting` (si cambia el motivo), `job_admitted`, `job_started`, `job_timeout`, `termination_requested`, `job_terminated`, `job_completed`, `job_failed`, `job_cancelled`, `job_orphaned`, `lock_recovered`, `command_rejected`, `memory_unreadable`. Una versión desconocida se saltea.
+Una línea de JSON por evento, con su hora (`at`):
 
-El historial no guarda el comando ni `argv`: id de regla, label, seq, outcome y tiempos. El append usa `history.lock` y `O_APPEND`, una escritura por línea. La rotación a 5 MiB con 3 archivos llega en la fase de métricas. Un error de disco avisa y no cambia la salida del trabajo. Una versión desconocida se saltea al leer.
+- **El camino normal:** `job_submitted`, `ticket_acquired`, `job_waiting` (si cambia el motivo), `job_admitted`, `job_started`.
+- **Cómo terminó,** uno por trabajo: `job_completed`, `job_failed`, `job_timeout`, `job_cancelled`, `job_abandoned`, `job_signaled`, `job_launch_error`.
+- **Recuperación:** `job_orphaned`, `termination_requested`, `job_terminated`, `lock_recovered`.
+- **Lo demás:** `cancel_requested`, `command_rejected`, `command_classified`.
 
-`memory_unreadable`, la cuarentena y el kill de un huérfano salen por `emit`. El scheduler observa; history persiste del otro lado del callback.
+No guarda el comando ni `argv`. El append usa `history.lock` y `O_APPEND`, una escritura por línea. Al llegar a 10 MB, `history.jsonl` pasa a ser `history.1.jsonl` y reemplaza al anterior: entre los dos no pasan de 20 MB. Un error de disco avisa y no cambia la salida del trabajo.
+
+El scheduler avisa cada evento; `cli` lo guarda.
 
 ## Configuración
 
@@ -184,7 +191,7 @@ La sección `memory` se carga y se valida. La medición de disponible y de RSS d
 
 ## Hook
 
-El hook responde `permissionDecision: "deny"` y pide reintentar con el prefijo solo en el segmento pesado: `heavylane run -- pytest && git push origin main`. Pide `run_in_background` y agrega `--max-wait`.
+El hook responde `permissionDecision: "deny"` y pide reintentar con el prefijo en cada segmento pesado, y en ningún otro: `heavylane run -- pytest && git push origin main`. Pide `run_in_background` y agrega `--max-wait`.
 
 - SAFE: sin salida.
 - HEAVY: deny, con el comando y el prefijo insertado.
@@ -203,9 +210,9 @@ Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 
 ## CLI
 
-`run [--label --reserve --max-wait --timeout --explain] -- cmd` · `status [--json]` · `cancel <seq>` · `inside` · `classify [--json] -- cmd` · `stats` · `hook claude-code [--print-config]`.
+`run [--label --reserve --max-wait --timeout --explain] -- cmd` · `status [--json]` · `cancel <seq>` · `inside` · `classify [--json] -- cmd` · `hook claude-code [--print-config]`. Cada uno tiene su `--help`.
 
-`status` separa lo confirmado (el `.lock` y los estados persistidos) de lo observado (huérfano, memoria). Muestra seq, no el token.
+`status` separa lo confirmado (el `.lock` y los estados persistidos) de lo observado (huérfano). Muestra seq, no el token.
 
 `inside` sale con 0 si corre adentro de un trabajo con su lugar.
 
@@ -214,7 +221,7 @@ Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 ## Límites
 
 - La sesión es nueva y no hay terminal de control. Un comando que pide contraseña no anda.
-- Un descendiente que llama a `setsid` escapa del grupo.
+- Un descendiente que cambia de grupo escapa de la limpieza: con `setsid`, y también con `timeout` sin `--foreground`.
 - No hay Ctrl-Z.
 - No se aísla ni se limita CPU o RAM.
 - Un `policyHelper`, las reglas de la sesión y los `managedSettings` de un host embebido no son visibles para el hook.
@@ -237,6 +244,4 @@ Presupuesto de latencia: p95 < 100 ms. Entrada del hook ≤ 1 MiB.
 
 ## Qué no está todavía
 
-Faltan la medición de memoria, la rotación del historial y `stats`. Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida, e instalador que edite `settings.json`.
-
-`cli` abre el directorio de estado y arma el `TicketStore` que recibe el scheduler. El scheduler sigue sin importar history.
+Faltan la medición de memoria y `stats`. Fuera de v1: daemon, prioridades en la fila, dashboard, cola distribuida, e instalador que edite `settings.json`.

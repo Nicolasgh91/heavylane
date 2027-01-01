@@ -8,6 +8,7 @@ pub mod core;
 pub mod encoding;
 pub mod error;
 pub mod execution;
+pub mod help;
 pub mod integrations;
 pub mod storage;
 pub mod system;
