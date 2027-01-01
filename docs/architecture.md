@@ -30,6 +30,41 @@ flowchart TD
   supervisor --> memory
 ```
 
+Ese es el grafo de la versión en Python. La versión en Rust conserva los módulos y las reglas de capas, y suma `encoding` (JSON, TOML y SHA-256 propios) y `system/sys`, el único archivo con `unsafe`:
+
+```mermaid
+flowchart TD
+  cli --> scheduler
+  cli --> supervisor
+  cli --> history
+  cli --> config
+  cli --> classify
+  cli --> hook[integrations/claude_code]
+  hook --> classify
+  hook --> config
+  hook --> history
+  hook --> json
+  scheduler --> admission
+  scheduler --> model
+  scheduler --> tickets
+  scheduler --> process[system/process]
+  scheduler --> memory[system/memory]
+  scheduler --> sha256[encoding/sha256]
+  admission --> model
+  supervisor --> model
+  supervisor --> process
+  supervisor --> memory
+  tickets --> securefs
+  tickets --> json[encoding/json]
+  history --> securefs
+  history --> json
+  config --> toml[encoding/toml]
+  classify --> toml
+  process --> sys["system/sys (único con unsafe)"]
+  securefs --> sys
+  supervisor --> sys
+```
+
 - `core/model.py` es una hoja: tipos de snapshot, admisión, ticket y resultado. Sin I/O.
 - `core/admission.py` expone `decide(snapshot, job_id, limits, available) -> Admit | Wait`. Es pura.
 - `core/scheduler.py` es la única puerta a la cola: `submit`, `Handle.wait/attach/release`, `cancel(seq)`, `snapshot`.

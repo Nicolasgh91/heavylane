@@ -6,32 +6,31 @@ Cada `heavylane run` es un proceso que entra a la cola, espera su turno y superv
 
 ```mermaid
 flowchart LR
-  agente[Agente o terminal] --> hook[hook]
-  hook -->|SAFE| permiso[flujo normal]
-  hook -->|HEAVY| deny[deny y prefijo]
-  deny --> run[heavylane run]
-  agente --> run
-  run --> cola[cola local]
-  cola --> comando[comando]
+  a[Terminal o agente] --> run[heavylane run]
+  hook[Hook de Claude Code] -->|comando pesado: pide el prefijo| a
+  run --> q{¿Es el primero<br/>y hay lugar?}
+  q -->|no| w[Espera su turno]
+  w --> q
+  q -->|sí| cmd[Corre el comando]
+  cmd --> fin[Libera el lugar<br/>outcome y código de salida]
 ```
 
 ![Dos agentes, uno espera](docs/demo.gif)
 
 ## Estado
 
-Ya funcionan la cola, `heavylane run`, `status`, `cancel`, la configuración TOML, las señales, el timeout, la recolección de huérfanos, el clasificador y el hook de Claude Code.
+| Parte | Python | Rust |
+| --- | --- | --- |
+| Cola, `run`, `status`, `cancel`, configuración, huérfanos | Funciona | En curso |
+| `heavylane inside` | No va a estar | En curso |
+| `classify` y hook de Claude Code | Funciona | Después de la cola |
+| Medición de memoria, rotación del historial y `stats` | No está | No está |
 
-Todavía no están la medición de memoria, la rotación del historial ni `stats`.
-
-## Requisitos
-
-- Python ≥ 3.11
-- Linux o macOS
-- Solo biblioteca estándar en runtime
+Heavylane está pasando a Rust: un solo binario, con los mismos comandos, códigos de salida, archivos y configuración. La versión en Python es la referencia hasta que la de Rust pase los mismos tests de contrato. Las tareas están en [tasks/todo.md](tasks/todo.md).
 
 ## Instalación
 
-Desde el checkout:
+Hoy, la versión en Python (≥ 3.11, solo biblioteca estándar, Linux o macOS), desde el checkout:
 
 ```bash
 python -m pip install -e .
@@ -41,6 +40,10 @@ python -m pip install -e .
 
 ```bash
 heavylane run -- python -c "print('ok')"
+heavylane run --label tests --max-wait 10m --timeout 30m -- pytest
+heavylane status
+heavylane cancel 1
+heavylane classify -- pytest
 ```
 
 El `--` separa las opciones de Heavylane del comando. stdout y stderr del comando no se tocan. Los mensajes de Heavylane van a stderr y cierran con:
@@ -49,33 +52,62 @@ El `--` separa las opciones de Heavylane del comando. stdout y stderr del comand
 heavylane: outcome=completed seq=1
 ```
 
-Dos terminales pueden lanzar trabajos a la vez. Con el slot de fábrica, el segundo espera a que termine el primero.
+| Salida | Qué pasó |
+| --- | --- |
+| La del comando | Terminó, bien o mal |
+| 75 | Venció `--max-wait` sin turno: el comando no corrió |
+| 124 | Venció `--timeout` |
+| 125 | Error de Heavylane o configuración inválida |
+| 126 o 127 | El comando no se pudo ejecutar |
+| 143 | Cancelado |
+| 128+N | Terminó por la señal N |
 
-```bash
-heavylane status
-heavylane cancel 1
-heavylane run --timeout 30s -- sleep 60
-heavylane classify -- pytest
+El comando puede devolver esos mismos números: la respuesta segura es `outcome`.
+
+El hook se pega con el fragmento de `heavylane hook claude-code --print-config`. Si ve un comando pesado, lo niega y pide reintentar con `heavylane run --max-wait 10m -- …` y `run_in_background`.
+
+## Configuración
+
+`~/.config/heavylane/config.toml`. Si no existe, rigen los valores de fábrica. Una clave o un tipo desconocido sale con 125.
+
+```toml
+version = 1
+[scheduler]
+slots = 1          # cuántos comandos a la vez, de 1 a 64
+[limits]
+timeout = "30m"
+grace = "10s"      # de TERM a KILL
 ```
 
-El hook se pega con el fragmento de `heavylane hook claude-code --print-config`. Si ve un comando pesado, niega y pide reintentar con `heavylane run --max-wait 10m -- …` y `run_in_background`.
+El estado va en `$HEAVYLANE_STATE_DIR`, si no en `$XDG_STATE_HOME/heavylane`, si no en `~/.local/state/heavylane`.
 
-La configuración vive en `~/.config/heavylane/config.toml`. Si el archivo no existe, rigen los valores de fábrica. Una clave o un tipo desconocido sale con 125.
+## Cómo se ordena la cola
 
-El directorio de estado es `$HEAVYLANE_STATE_DIR`, si no `$XDG_STATE_HOME/heavylane`, si no `~/.local/state/heavylane`.
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: run
+  waiting --> admitted: es el primero y hay lugar
+  waiting --> [*]: abandoned (75) o cancelled (143)
+  admitted --> running: arranca el comando
+  running --> [*]: completed, failed, timeout o cancelled
+  running --> orphaned: murió su supervisor
+  orphaned --> [*]: lo limpia el primero de la cola
+```
+
+- Entra siempre el número más bajo de los que esperan con vida. El número se asigna con un candado tomado: no hay empates.
+- Si alguien se va de la cola, los demás conservan su número.
+- Un huérfano ocupa su lugar hasta que se lo limpia: sigue usando la máquina.
+- No hay prioridades.
 
 ## Límites
 
-- Un comando que pide contraseña no anda: no hay terminal de control.
-- Un descendiente que llama a `setsid` escapa del grupo.
-- No hay Ctrl-Z.
-- No se aísla ni se limita CPU o RAM.
+- Regula cuántos comandos corren. No aísla, mide ni limita CPU o RAM.
+- Un comando que pide contraseña no anda: no hay terminal de control. Tampoco hay Ctrl-Z.
+- Un descendiente que cambia de grupo de procesos escapa de la limpieza. Pasa con `setsid` y también con `timeout` sin `--foreground`.
 - Una política que no deja archivo ni aparece en la línea de comandos no es visible para el hook.
-- Heavylane no es una barrera de seguridad.
+- No es una barrera de seguridad.
 
-## Qué no está todavía
-
-Medición de memoria, rotación del historial y `stats`. Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida e instalador que edite `settings.json`.
+Fuera de v1: Docker, daemon, prioridades, dashboard, cola distribuida e instalador que edite `settings.json`.
 
 ## Desarrollo
 
@@ -83,8 +115,6 @@ Medición de memoria, rotación del historial y `stats`. Fuera de v1: Docker, da
 python -m pip install -e ".[dev]"
 bash scripts/ci.sh
 ```
-
-`scripts/ci.sh` corre ruff, mypy, bandit, la suite con cobertura y el chequeo del wheel.
 
 ## Documentación
 

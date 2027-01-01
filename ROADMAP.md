@@ -7,6 +7,7 @@
 
 ## Siguiente
 
+- Migración a Rust, con el mismo contrato. Las tareas están en [tasks/todo.md](tasks/todo.md).
 - Medición de memoria, rotación del historial y `stats`.
 - Lexer profundo, matriz de recovery y compatibilidad de plataforma.
 - v0.1.0.
