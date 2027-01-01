@@ -19,17 +19,17 @@ Type "rm -rf /tmp/heavylane-demo && mkdir -m 700 /tmp/heavylane-demo && clear"
 Enter
 Show
 
-Type "# agente A lanza un trabajo pesado"
+Type "# agent A starts a heavy job"
 Enter
 Sleep 400ms
-Type "heavylane run --label agente-a -- sleep 12 &"
+Type "heavylane run --label agent-a -- sleep 12 &"
 Enter
 Sleep 1.5s
 
-Type "# agente B llega y espera"
+Type "# agent B comes in and waits"
 Enter
 Sleep 400ms
-Type "heavylane run --label agente-b -- sleep 3 &"
+Type "heavylane run --label agent-b -- sleep 3 &"
 Enter
 Sleep 1.5s
 
