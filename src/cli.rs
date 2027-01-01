@@ -14,6 +14,7 @@ use crate::encoding::json::{self, Object, Value};
 use crate::error::{Error, Result};
 use crate::execution::signals::Signals;
 use crate::execution::{bootstrap, supervisor};
+use crate::help;
 use crate::integrations::claude_code::adapter;
 use crate::storage::history;
 use crate::storage::securefs::StateDir;
@@ -40,21 +41,35 @@ pub fn main(args: &[OsString]) -> u8 {
         Some((name, rest)) => (name.to_str().unwrap_or(""), rest),
         None => ("", args),
     };
+    if name == bootstrap::COMMAND {
+        return bootstrap::main(rest);
+    }
+    if let Some(text) = help_for(name, rest) {
+        return print(text).map_or(INTERNAL_ERROR, |()| 0);
+    }
     let result = match name {
         "run" => return run(rest),
-        bootstrap::COMMAND => return bootstrap::main(rest),
         "status" => status(rest),
         "cancel" => cancel(rest),
         "inside" => inside(rest),
         "classify" => classify(rest),
         "hook" => hook(rest),
         "--version" if rest.is_empty() => print(concat!("heavylane ", env!("CARGO_PKG_VERSION"), "\n")).map(|()| 0),
-        _ => Err(Error::new("usage: heavylane run|status|cancel|inside|classify|hook")),
+        _ => Err(Error::new("usage: heavylane run|status|cancel|inside|classify|hook (see heavylane --help)")),
     };
     result.unwrap_or_else(|error| {
         say(&error.to_string());
         INTERNAL_ERROR
     })
+}
+
+/// El texto de ayuda, si lo pidieron. Lo que va después de `--` es del comando.
+fn help_for(name: &str, rest: &[OsString]) -> Option<&'static str> {
+    let is_flag = |arg: &OsString| arg == "-h" || arg == "--help";
+    match name {
+        "-h" | "--help" | "help" => Some(help::of(rest.first().and_then(|arg| arg.to_str()).unwrap_or(""))),
+        _ => rest.iter().take_while(|arg| *arg != "--").any(is_flag).then(|| help::of(name)),
+    }
 }
 
 /// Guarda los eventos. Que falle el historial no cambia cómo termina un trabajo.
@@ -225,8 +240,8 @@ fn classify(args: &[OsString]) -> Result<u8> {
     if as_json {
         let object = Object::from([
             ("verdict".to_owned(), found.verdict.name().into()),
+            ("nested".to_owned(), Value::Bool(found.is_nested())),
             ("rule".to_owned(), Value::Str(found.rule)),
-            ("nested".to_owned(), Value::Bool(found.nested)),
         ]);
         print(&(json::write(&Value::Object(object)) + "\n"))?;
     } else {

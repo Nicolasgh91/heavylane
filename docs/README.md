@@ -1,6 +1,8 @@
-# Documentación de Heavylane
+# Documentation
 
-La cola, `run`, `status`, `cancel`, la configuración, el clasificador y el hook están implementados. El resto del diseño sigue en estos documentos.
+- [usage.md](usage.md): install, use and configure. Start here. [En español](usage.es.md).
+
+In Spanish:
 
 - [architecture.md](architecture.md): módulos, tickets, estados, espera, identidad y límites.
 - [demo.gif](demo.gif): dos `heavylane run` a la vez; el segundo espera. Fuente: [demo.tape](demo.tape).

@@ -1,14 +1,15 @@
 ---
 name: Bug
-about: Algo no anda como está documentado
+about: Something does not work as documented
 ---
 
-## Qué pasó
+## What happened
 
-## Qué esperabas
+## What you expected
 
-## Cómo reproducirlo
+## How to reproduce it
 
 ```bash
-heavylane classify -- 'comando'
+heavylane --version
+heavylane run -- command
 ```

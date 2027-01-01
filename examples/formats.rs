@@ -80,9 +80,10 @@ fn answer(format: &str, data: &[u8]) -> Option<String> {
         "classify" => {
             let command = std::str::from_utf8(data).ok()?;
             let found = classify(command, &Rules::load(&[]).ok()?);
-            let heavy = found.verdict == Verdict::Heavy;
-            let suggested = if heavy { suggest(command, &found, "10m") } else { String::new() };
-            let (name, nested) = (found.verdict.name(), found.nested && heavy);
+            // Lo grabado es de la versión en Python, que solo miraba el último.
+            let last = found.heavy.last().filter(|_| found.verdict == Verdict::Heavy);
+            let suggested = last.map_or(String::new(), |last| suggest(command, std::slice::from_ref(last), "10m"));
+            let (name, nested) = (found.verdict.name(), last.is_some_and(|last| last.nested));
             out = format!("[{},{},{nested},{}]", text(name), text(&found.rule), text(&suggested));
         }
         "restricted" => {

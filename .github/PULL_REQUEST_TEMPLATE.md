@@ -1,9 +1,9 @@
-## Qué cambia
+## What changes
 
-## Cómo se prueba
+## How to test it
 
 ```bash
 bash scripts/ci.sh
 ```
 
-Los PR externos llevan `Signed-off-by` (DCO).
+Pull requests go against `dev`. External ones carry a `Signed-off-by` (DCO).

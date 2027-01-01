@@ -2,7 +2,7 @@
 
 ## Estado
 
-Aceptada. Enmendada por la [0014](0014-rust.md) para la versión en Rust.
+Enmendada por la [0014](0014-rust.md): la versión en Python, de la que habla esta decisión, se sacó el 01/01/2027.
 
 ## Contexto
 

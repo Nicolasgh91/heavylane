@@ -18,7 +18,7 @@ Regla de grupo:
 
 - `killpg(pgid, 0)` con `ESRCH`: el grupo está muerto.
 - `EPERM`: no es nuestro; no se señala.
-- Líder ausente y grupo vivo: es nuestro. El kernel no recicla un pid que sigue siendo pgid.
+- Líder ausente y grupo vivo: es nuestro, porque el kernel no recicla un pid que sigue siendo pgid. En Linux, además, algún proceso tiene que llevar el token del trabajo.
 - Líder vivo con otro `start_time`: el pid se reusó; no se señala.
 
 La identidad es `(pid, start_time, boot_id)`. En Linux, campo 22 de `/proc/<pid>/stat` y `/proc/sys/kernel/random/boot_id`. En macOS, `/bin/ps -o lstart= -p` y `/usr/sbin/sysctl -n kern.boottime`, con rutas absolutas y sin shell. No hay fallback de runtime.
