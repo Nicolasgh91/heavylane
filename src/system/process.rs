@@ -4,6 +4,7 @@
 //! se comprueba antes de cada señal (ADR 0003).
 
 use std::io;
+use std::sync::OnceLock;
 
 use crate::core::model::Identity;
 use crate::system::sys;
@@ -20,13 +21,23 @@ pub enum Proof<'a> {
     Token(&'a str),
 }
 
-#[cfg(target_os = "linux")]
+/// Qué arranque de la máquina es este. No cambia mientras el proceso viva.
 pub fn boot_id() -> io::Result<String> {
+    static BOOT_ID: OnceLock<String> = OnceLock::new();
+    if let Some(found) = BOOT_ID.get() {
+        return Ok(found.clone());
+    }
+    let found = read_boot_id()?;
+    Ok(BOOT_ID.get_or_init(|| found).clone())
+}
+
+#[cfg(target_os = "linux")]
+fn read_boot_id() -> io::Result<String> {
     Ok(std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?.trim().to_owned())
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn boot_id() -> io::Result<String> {
+fn read_boot_id() -> io::Result<String> {
     Ok(output("/usr/sbin/sysctl", &["-n", "kern.boottime"])?.trim().to_owned())
 }
 

@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::AsFd;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::core::scheduler::Sleeper;
 use crate::error::Result;
@@ -32,7 +32,18 @@ impl Signals {
 }
 
 impl Sleeper for Signals {
+    /// Acá el fin de un hijo no despierta. En macOS, mirar la cola lanza `ps`: si
+    /// su final acortara la espera, se volvería a mirar sin parar.
     fn sleep(&mut self, time: Duration) -> Result<Option<i32>> {
-        Ok(self.wait(time)?.first().copied())
+        let end = Instant::now() + time;
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            if let Some(signum) = self.wait(left)?.first() {
+                return Ok(Some(*signum));
+            }
+            if left.is_zero() {
+                return Ok(None);
+            }
+        }
     }
 }
