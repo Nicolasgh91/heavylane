@@ -1,10 +1,14 @@
 name: ci
 
+# Solo en el PR a main. En un PR a dev se corre scripts/ci.sh en la máquina propia.
 on:
   pull_request:
-  push:
     branches: [main]
-    tags: ["v*"]
+
+# Un commit nuevo corta la corrida anterior del mismo PR.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
