@@ -1,12 +1,15 @@
-//! Muestra cómo lee Heavylane cada formato. Lo usa `tests/contract/test_formats.py`
-//! para comparar contra Python.
+//! Muestra cómo lee Heavylane cada formato y cada comando. Lo usan los tests de
+//! `tests/contract` para comparar contra Python.
 //!
 //! Cada línea de entrada es `<formato> <datos en hexadecimal>`.
 
 use std::fmt::Write as _;
 use std::io::{BufRead, Write, stdin, stdout};
 
+use heavylane::classify::classifier::{Verdict, classify, suggest};
+use heavylane::classify::rules::Rules;
 use heavylane::encoding::{json, sha256, toml};
+use heavylane::integrations::claude_code::permissions::is_restricted;
 
 fn tagged(out: &mut String, tag: &str, value: &str) {
     let _ = write!(out, "[\"{tag}\",{value}]");
@@ -74,6 +77,21 @@ fn answer(format: &str, data: &[u8]) -> Option<String> {
         "sha256" => out = text(&sha256::hex(data)),
         "json" => show_json(&mut out, &json::parse(data)?),
         "toml" => show_table(&mut out, &toml::parse(std::str::from_utf8(data).ok()?).ok()?),
+        "classify" => {
+            let command = std::str::from_utf8(data).ok()?;
+            let found = classify(command, &Rules::load(&[]).ok()?);
+            let heavy = found.verdict == Verdict::Heavy;
+            let suggested = if heavy { suggest(command, &found, "10m") } else { String::new() };
+            let (name, nested) = (found.verdict.name(), found.nested && heavy);
+            out = format!("[{},{},{nested},{}]", text(name), text(&found.rule), text(&suggested));
+        }
+        "restricted" => {
+            let input = json::parse(data)?;
+            let input = input.as_object()?;
+            let json::Value::Array(rules) = input.get("rules")? else { return None };
+            let rules: Option<Vec<_>> = rules.iter().map(|rule| Some(rule.as_str()?.to_owned())).collect();
+            out = is_restricted(input.get("command")?.as_str()?, &rules?).to_string();
+        }
         _ => return None,
     }
     Some(out)

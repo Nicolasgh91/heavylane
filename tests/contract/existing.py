@@ -22,7 +22,7 @@ def flatten(suite: unittest.TestSuite) -> list[unittest.TestCase]:
 
 
 def main() -> int:
-    names = ["integration.test_run", "integration.test_reliable"]
+    names = ["integration.test_run", "integration.test_reliable", "integration.test_classify"]
     every = flatten(unittest.defaultTestLoader.loadTestsFromNames(names))
     chosen = [test for test in every if not test.id().endswith(REPLACED)]
     if len(chosen) != len(every) - 1:

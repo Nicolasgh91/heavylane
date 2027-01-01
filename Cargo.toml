@@ -7,7 +7,7 @@ description = "Cola local, sin daemon, para que los comandos pesados corran de a
 license = "MIT"
 repository = "https://github.com/Nicolasgh91/heavylane"
 readme = "README.md"
-include = ["/src/**/*.rs", "/LICENSE", "/README.md"]
+include = ["/src/**/*.rs", "/src/classify/default_rules.toml", "/LICENSE", "/README.md"]
 
 # Una sola dependencia (ADR 0014). Lo comprueba scripts/ci-rust.sh.
 [dependencies]

@@ -5,13 +5,16 @@ use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::Path;
 
+use crate::classify::classifier;
+use crate::classify::rules::Rules;
 use crate::config::{self, Config, parse_duration, parse_size};
 use crate::core::model::{Event, JobView, Outcome};
 use crate::core::scheduler::{Handle, Request, Scheduler, Sleeper};
-use crate::encoding::json::{self, Value};
+use crate::encoding::json::{self, Object, Value};
 use crate::error::{Error, Result};
 use crate::execution::signals::Signals;
 use crate::execution::{bootstrap, supervisor};
+use crate::integrations::claude_code::adapter;
 use crate::storage::history;
 use crate::storage::securefs::StateDir;
 use crate::storage::tickets::TicketStore;
@@ -43,7 +46,8 @@ pub fn main(args: &[OsString]) -> u8 {
         "status" => status(rest),
         "cancel" => cancel(rest),
         "inside" => inside(rest),
-        "classify" | "hook" => Err(Error::new(format!("{name} is not in the Rust version yet"))),
+        "classify" => classify(rest),
+        "hook" => hook(rest),
         "--version" if rest.is_empty() => print(concat!("heavylane ", env!("CARGO_PKG_VERSION"), "\n")).map(|()| 0),
         _ => Err(Error::new("usage: heavylane run|status|cancel|inside|classify|hook")),
     };
@@ -205,6 +209,39 @@ fn inside(args: &[OsString]) -> Result<u8> {
         return Err(Error::new("usage: heavylane inside"));
     }
     with_queue(|scheduler| Ok(u8::from(!inside_a_job(scheduler)?)))
+}
+
+fn classify(args: &[OsString]) -> Result<u8> {
+    let (as_json, command) = match args {
+        [flag, split, command @ ..] if flag == "--json" && split == "--" => (true, command),
+        [split, command @ ..] if split == "--" => (false, command),
+        _ => (false, &[][..]),
+    };
+    if command.is_empty() {
+        return Err(Error::new("usage: heavylane classify [--json] -- cmd"));
+    }
+    let command: Vec<_> = command.iter().map(|word| word.to_string_lossy()).collect();
+    let found = classifier::classify(&command.join(" "), &Rules::load(&config::load()?.hook_heavy)?);
+    if as_json {
+        let object = Object::from([
+            ("verdict".to_owned(), found.verdict.name().into()),
+            ("rule".to_owned(), Value::Str(found.rule)),
+            ("nested".to_owned(), Value::Bool(found.nested)),
+        ]);
+        print(&(json::write(&Value::Object(object)) + "\n"))?;
+    } else {
+        print(&format!("{}\n", found.verdict.name()))?;
+    }
+    Ok(0)
+}
+
+fn hook(args: &[OsString]) -> Result<u8> {
+    match args {
+        [agent, rest @ ..] if agent == "claude-code" => {
+            adapter::main(&rest.iter().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>())
+        }
+        _ => Err(Error::new("usage: heavylane hook claude-code [--print-config]")),
+    }
 }
 
 fn with_queue<T>(action: impl FnOnce(&Scheduler<'_>) -> Result<T>) -> Result<T> {
