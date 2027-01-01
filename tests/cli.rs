@@ -109,3 +109,25 @@ fn run_help_lists_every_option() {
         assert!(source.contains(&format!("\"{option}\"")) && help.contains(&format!("  {option}")), "{option}");
     }
 }
+
+/// Lo que ve quien lo usa está en inglés. Los comentarios y los tests, no.
+#[test]
+fn messages_are_in_english() {
+    fn check(dir: &std::path::Path) {
+        for entry in std::fs::read_dir(dir).expect("lista").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                check(&path);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("UTF-8");
+            let code = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
+            for line in code.lines().filter(|line| !line.trim_start().starts_with("//") && line.contains('"')) {
+                let line = line.split(" // ").next().unwrap_or(line);
+                let spanish = line.chars().any(|char| "áéíóúñ¿¡ÁÉÍÓÚÑ".contains(char));
+                assert!(!spanish, "{}: {line}", path.display());
+            }
+        }
+    }
+    check(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+}
