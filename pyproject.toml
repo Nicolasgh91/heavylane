@@ -24,6 +24,7 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["heavylane*"]
 
 [tool.setuptools.package-data]
 "heavylane.classify" = ["default_rules.toml"]

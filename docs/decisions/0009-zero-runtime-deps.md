@@ -2,7 +2,7 @@
 
 ## Estado
 
-Aceptada.
+Aceptada. Enmendada por la [0014](0014-rust.md) para la versión en Rust.
 
 ## Contexto
 
