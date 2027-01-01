@@ -10,13 +10,22 @@ use crate::encoding::json::{self, Object, Value};
 use crate::storage::securefs::{StateDir, open_file, open_lock};
 use crate::system::sys;
 
+const CURRENT: &str = "history.jsonl";
+/// Lo anterior al último recorte. Entre los dos archivos nunca pasan de 20 MB.
+const PREVIOUS: &str = "history.1.jsonl";
+const MAX_BYTES: u64 = 10_000_000;
+
 /// Agrega un evento. Usa su propio candado para no frenar la cola.
 pub fn append(state: &StateDir, event: &Event) -> io::Result<()> {
     let mut line = json::write(&Value::Object(encode(event)));
     line.push('\n');
     let guard: File = open_lock(state.root(), "history.lock")?;
     sys::lock(guard.as_fd())?;
-    let mut file = open_file(state.root(), "history.jsonl", sys::APPEND)?;
+    let mut file = open_file(state.root(), CURRENT, sys::APPEND)?;
+    if file.metadata()?.len() + line.len() as u64 > MAX_BYTES {
+        sys::rename_at(state.root(), CURRENT, PREVIOUS)?;
+        file = open_file(state.root(), CURRENT, sys::APPEND)?;
+    }
     file.write_all(line.as_bytes())?;
     file.sync_all()
 }
@@ -35,4 +44,35 @@ fn encode(event: &Event) -> Object {
         object.insert((*key).to_owned(), Value::Str(value.clone()));
     }
     object
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CURRENT, MAX_BYTES, PREVIOUS, append};
+    use crate::core::model::Event;
+    use crate::storage::securefs::{StateDir, random_hex};
+    use std::fs::{self, File};
+
+    #[test]
+    fn the_oldest_half_goes_away_and_nothing_else() {
+        let path = std::env::temp_dir().join(format!("heavylane-history-{}", random_hex(8).expect("azar")));
+        let state = StateDir::open(&path).expect("carpeta");
+        let size = |name: &str| fs::metadata(path.join(name)).map_or(0, |info| info.len());
+        append(&state, &Event::new("uno", 1)).expect("agrega");
+        let line = size(CURRENT);
+        assert!(line > 0 && size(PREVIOUS) == 0);
+
+        for round in 0..2 {
+            // Un archivo casi lleno: entra justo uno más.
+            let file = File::options().write(true).open(path.join(CURRENT)).expect("abre");
+            file.set_len(MAX_BYTES - line).expect("agranda");
+            append(&state, &Event::new("uno", 1)).expect("entra");
+            assert_eq!(size(CURRENT), MAX_BYTES, "{round}");
+            append(&state, &Event::new("dos", 1)).expect("recorta");
+            assert_eq!((size(PREVIOUS), size(CURRENT)), (MAX_BYTES, line), "{round}");
+            let text = fs::read_to_string(path.join(CURRENT)).expect("lee");
+            assert!(text.contains("\"dos\""), "{text}");
+        }
+        fs::remove_dir_all(&path).expect("borra");
+    }
 }

@@ -11,11 +11,11 @@ Dos terminales y tres agentes lanzan tests a la vez, y se traba todo. Con Heavyl
 ## Instalar
 
 ```bash
-git clone https://github.com/Nicolasgh91/heavylane
-cargo install --locked --path heavylane
+mkdir -p ~/.local/bin
+curl -fsSL https://github.com/Nicolasgh91/heavylane/releases/latest/download/heavylane-$(uname -m)-linux.tar.gz | tar xz -C ~/.local/bin heavylane
 ```
 
-Un solo binario, en Linux o macOS. Para compilarlo hace falta [Rust](https://rustup.rs).
+Para Linux, x86 o ARM. Es un solo archivo, sin nada más que instalar. macOS es lo próximo.
 
 ## Usar
 
@@ -31,6 +31,8 @@ heavylane cancel 3         # saca al 3 de la fila
 [scheduler]
 slots = 2
 ```
+
+Todas las opciones y los códigos de salida están en la [guía de uso](docs/usage.md).
 
 ## Con Claude Code
 
@@ -49,7 +51,7 @@ Pegá el resultado en tu `settings.json`. Cuando el agente lance algo pesado, el
 
 ## Estado
 
-En desarrollo, antes de la primera versión. Lo que sigue está en el [roadmap](ROADMAP.md).
+Primera versión. Qué trae: [cambios](CHANGELOG.md). Qué sigue: [roadmap](ROADMAP.md).
 
 ## Contribuir
 

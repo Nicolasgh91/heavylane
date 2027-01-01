@@ -1,30 +1,27 @@
-# Pasar a Rust
+# Tareas
 
-Mismos comandos, mismos archivos, misma configuración. Cambia el lenguaje.
+## v0.1.0
 
-## 1. La fila
+- [x] Ayuda en cada comando
+- [x] El historial se recorta solo
+- [x] Un solo freno del hook aunque haya varios comandos pesados
+- [x] El hook, probado con sesiones reales
+- [x] Guía de uso y registro de cambios
+- [x] Armado de la versión para Linux, x86 y ARM
+- [ ] Publicarla
 
-- [x] T-00 README y tareas
-- [x] T-01 Cerrar la versión en Python
-- [x] T-02 Base de Rust y su CI
-- [x] T-03 Tests que corren contra las dos versiones
-- [x] T-04 JSON, TOML y SHA-256 propios
-- [x] T-05 Tickets, historial y orden de la fila
-- [x] T-06 Procesos, señales y recuperación
-- [x] T-07 `run`, `status`, `cancel` e `inside`
-- [x] T-08 Prueba final: 40 procesos, fallas al azar, nunca dos a la vez
+## v0.2.0
 
-## 2. El hook
+- [ ] Perfiles por comando: tope de tiempo, prioridad de procesador y variables de entorno
+- [ ] Bajar los contenedores que un comando deja corriendo
+- [ ] `heavylane stats`: esperas, duración, CPU y memoria
 
-- [x] T-14 Detección de comandos y hook de Claude Code
-- [x] T-15 Sacar la versión en Python
+## Con el repo público
+
+- [ ] macOS: con cien procesos a la vez, a veces uno falla con «No such file or directory» al entrar. Arreglarlo y volver a prender su control.
 
 ## Reglas
 
 - Ningún test se afloja ni se pierde en el camino.
 - Una sola dependencia: `libc`.
 - `unsafe` en un solo archivo.
-
-## Con el repo público
-
-- [ ] macOS: con cien procesos a la vez, a veces uno falla con «No such file or directory» al entrar. Arreglarlo y volver a prender su control.

@@ -118,19 +118,19 @@ pub fn decide(command: &str, found: &Classification, config: &Config, rules: &[S
     }
     match found.verdict {
         Verdict::Heavy => {
-            let segment = command.get(found.start..found.end).unwrap_or(command).trim();
-            if is_restricted(segment, rules) || is_restricted(command, rules) {
+            let segments = found.heavy.iter().filter_map(|heavy| command.get(heavy.start..heavy.end));
+            if is_restricted(command, rules) || segments.into_iter().any(|segment| is_restricted(segment, rules)) {
                 // Ya hay una regla para esto: que hable ella.
                 return Decision::Silent;
             }
-            if found.nested {
+            if found.is_nested() {
                 return Decision::Deny(
                     "Hay un comando pesado dentro de bash -c o $(…). \
                      Sacalo a un segmento propio y anteponé heavylane run --."
                         .to_owned(),
                 );
             }
-            let suggested = suggest(command, found, &duration(config.hook_max_wait));
+            let suggested = suggest(command, &found.heavy, &duration(config.hook_max_wait));
             Decision::Deny(format!("Comando pesado. Reintentá con run_in_background y este comando: {suggested}"))
         }
         Verdict::Unknown => {
@@ -178,6 +178,19 @@ mod tests {
         let Decision::Deny(reason) = ask("pytest && git push origin main", &[]) else { panic!("no niega") };
         assert!(reason.contains("heavylane run --max-wait 10m -- pytest && git push origin main"));
         assert!(reason.contains("run_in_background"));
+    }
+
+    #[test]
+    fn two_heavy_commands_take_one_answer() {
+        let Decision::Deny(reason) = ask("pytest && make test", &[]) else { panic!("no niega") };
+        let (_, suggested) = reason.split_once(": ").expect("trae el comando");
+        assert_eq!(suggested, "heavylane run --max-wait 10m -- pytest && heavylane run --max-wait 10m -- make test");
+        assert!(matches!(ask(suggested, &[]), Decision::Silent));
+        // Con uno adentro de otro no alcanza el prefijo, esté primero o último.
+        for command in ["pytest; echo $(make test)", "echo $(make test); pytest"] {
+            let Decision::Deny(reason) = ask(command, &[]) else { panic!("no niega {command}") };
+            assert!(reason.contains("bash -c"), "{command}");
+        }
     }
 
     #[test]

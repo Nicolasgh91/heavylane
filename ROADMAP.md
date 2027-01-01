@@ -5,8 +5,10 @@
 | ✅ | Fila, `run`, `status`, `cancel` y configuración |
 | ✅ | Detección de comandos pesados y hook de Claude Code |
 | ✅ | Un solo binario, en Rust |
-| ⏳ | Medición de memoria y estadísticas |
-| ⏳ | v0.1.0 |
+| ✅ | v0.1.0 para Linux |
+| ⏳ | macOS |
+| ⏳ | v0.2.0: perfiles por comando, con su tope, su prioridad de procesador y la limpieza de contenedores |
+| ⏳ | v0.2.0: `heavylane stats`, con esperas, duración, CPU y memoria |
 
 ## Para tu primer PR
 

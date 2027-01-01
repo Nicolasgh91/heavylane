@@ -10,5 +10,6 @@ about: Algo no anda como está documentado
 ## Cómo reproducirlo
 
 ```bash
-heavylane classify -- 'comando'
+heavylane --version
+heavylane run -- comando
 ```

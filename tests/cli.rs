@@ -3,14 +3,16 @@
 use std::process::{Command, Output};
 
 fn heavylane(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_heavylane")).args(args).output().expect("el binario corre")
+    let mut command = Command::new(env!("CARGO_BIN_EXE_heavylane"));
+    // Sin la configuración de quien corre los tests.
+    command.args(args).env("HOME", "/no/existe").output().expect("el binario corre")
 }
 
 #[test]
 fn version_goes_to_stdout() {
     let out = heavylane(&["--version"]);
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(out.stdout, b"heavylane 0.0.0\n");
+    assert_eq!(out.stdout, concat!("heavylane ", env!("CARGO_PKG_VERSION"), "\n").as_bytes());
     assert!(out.stderr.is_empty());
 }
 
@@ -67,5 +69,43 @@ fn run_rejects_bad_options() {
         let out = heavylane(&[&["run"], args].concat());
         assert_eq!(out.status.code(), Some(125), "{args:?}");
         assert!(out.stderr.ends_with(b"heavylane: outcome=internal_error seq=0\n"), "{args:?}");
+    }
+}
+
+#[test]
+fn help_goes_to_stdout() {
+    let commands = ["run", "status", "cancel", "inside", "classify", "hook"];
+    let general = heavylane(&["--help"]);
+    assert_eq!(general.status.code(), Some(0));
+    let text = String::from_utf8(general.stdout).expect("UTF-8");
+    for command in commands {
+        assert!(text.contains(&format!("\n  {command} ")), "{command}");
+        let usage = format!("Usage: heavylane {command}");
+        for args in [&[command, "--help"][..], &[command, "-h"], &["help", command], &["--help", command]] {
+            let out = heavylane(args);
+            assert_eq!((out.status.code(), out.stderr.is_empty()), (Some(0), true), "{args:?}");
+            assert!(String::from_utf8_lossy(&out.stdout).contains(&usage), "{args:?}");
+        }
+    }
+    for args in [&["-h"][..], &["help"], &["help", "nope"]] {
+        assert_eq!(heavylane(args).stdout, text.as_bytes(), "{args:?}");
+    }
+}
+
+/// `heavylane run -- cargo --help` le pide ayuda a `cargo`.
+#[test]
+fn help_after_the_separator_belongs_to_the_command() {
+    let out = heavylane(&["classify", "--", "ls", "--help"]);
+    assert_eq!(out.stdout, b"safe\n");
+}
+
+/// Cada opción que entiende `run` está en su ayuda.
+#[test]
+fn run_help_lists_every_option() {
+    let source = include_str!("../src/cli.rs");
+    let help = heavylane(&["run", "--help"]).stdout;
+    let help = String::from_utf8(help).expect("UTF-8");
+    for option in ["--label", "--reserve", "--max-wait", "--timeout", "--explain"] {
+        assert!(source.contains(&format!("\"{option}\"")) && help.contains(&format!("  {option}")), "{option}");
     }
 }

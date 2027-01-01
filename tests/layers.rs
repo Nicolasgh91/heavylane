@@ -25,6 +25,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "execution::bootstrap",
             "execution::signals",
             "execution::supervisor",
+            "help",
             "integrations::claude_code::adapter",
             "storage::history",
             "storage::securefs",
@@ -74,6 +75,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "system::sys",
         ],
     ),
+    ("help", &[]),
     ("integrations", &[]),
     ("integrations::claude_code", &[]),
     (

@@ -11,11 +11,11 @@ Two terminals and three agents start their tests at once, and everything grinds 
 ## Install
 
 ```bash
-git clone https://github.com/Nicolasgh91/heavylane
-cargo install --locked --path heavylane
+mkdir -p ~/.local/bin
+curl -fsSL https://github.com/Nicolasgh91/heavylane/releases/latest/download/heavylane-$(uname -m)-linux.tar.gz | tar xz -C ~/.local/bin heavylane
 ```
 
-A single binary, on Linux or macOS. You need [Rust](https://rustup.rs) to build it.
+For Linux, x86 or ARM. It is a single file, with nothing else to install. macOS comes next.
 
 ## Use
 
@@ -31,6 +31,8 @@ Want two at a time? In `~/.config/heavylane/config.toml`:
 [scheduler]
 slots = 2
 ```
+
+`heavylane --help` lists every option and exit code.
 
 ## With Claude Code
 
@@ -49,7 +51,7 @@ Paste the output into your `settings.json`. When the agent starts something heav
 
 ## Status
 
-In development, before the first release. See the [roadmap](ROADMAP.md) for what is next.
+First release. What is in it: [changes](CHANGELOG.md). What comes next: [roadmap](ROADMAP.md).
 
 ## Contribute
 

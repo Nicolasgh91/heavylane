@@ -12,7 +12,7 @@ Sin daemon no hay un proceso central al que pedirle que mate un trabajo. El canc
 
 `cancel <seq>` marca el ticket y manda `SIGTERM` al dueño verificado con la regla de identidad. El dueño sale de la cola o termina su grupo. Si el trabajo es huérfano, se termina el grupo. No hay socket ni plano de control.
 
-El dueño puede ver `cancel_requested` y terminar el grupo antes de que llegue ese `SIGTERM`. Al cerrar el wait restaura el handler de la CLI, y antes de salir ignora `SIGTERM` hasta que el proceso termina. La señal tardía no cambia el 143.
+El dueño puede ver `cancel_requested` y terminar el grupo antes de que llegue ese `SIGTERM`. Las señales solo se anotan, hasta que el proceso termina: una tardía no cambia el 143.
 
 ## Consecuencias
 

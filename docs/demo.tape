@@ -11,7 +11,7 @@ Set Theme "Catppuccin Mocha"
 Set WindowBar Colorful
 
 Hide
-Type "export PATH=/home/nicogabh/projects/heavylane/.venv/bin:$PATH"
+Type "export PATH=$PWD/target/release:$PATH"
 Enter
 Type "export HEAVYLANE_STATE_DIR=/tmp/heavylane-demo HOME=/tmp/heavylane-demo"
 Enter
